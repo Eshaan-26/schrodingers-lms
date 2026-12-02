@@ -30,7 +30,7 @@ const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;
 const formatDate = (value, long = false) => new Intl.DateTimeFormat('en', long ? { dateStyle:'medium', timeStyle:'short' } : { month: 'short', day: 'numeric' }).format(new Date(value));
 const initials = name => name.trim().split(/\s+/).slice(0, 2).map(value => value[0]).join('').toUpperCase();
 const avatar = name => `<span class="avatar">${esc(initials(name))}</span>`;
-const brand = () => `<a class="brand" href="#overview"><img src="/mark.svg" alt=""><span><strong>Capacity Connect</strong><small>Learning workspace</small></span></a>`;
+const brand = () => `<a class="brand" href="#overview"><img src="/mark.svg" alt=""><span><strong>Schrödinger’s LMS</strong><small>Learning workspace</small></span></a>`;
 const tile = theme => `<div class="tile ${['rust','sage','gold'].includes(theme) ? theme : 'sage'}" aria-hidden="true"><b></b><i></i><em></em></div>`;
 const art = () => '<div class="hero-art" aria-hidden="true"><span class="hero-orbit"></span><span class="hero-disc"></span><span class="hero-book"><i></i><i></i></span><span class="hero-star">✦</span><span class="hero-star small">✦</span><span class="hero-orbit-dot"></span></div>';
 const stats = items => `<div class="stat-grid">${items.map(([label,value,name,tone]) => `<div class="stat"><span class="stat-icon ${tone}">${icon(name)}</span><div><strong>${esc(value)}</strong><small>${esc(label)}</small></div></div>`).join('')}</div>`;
@@ -39,6 +39,9 @@ const button = (label, action, id = '', style = '', glyph = '') => `<button clas
 const link = (label, page) => `<a class="link" href="#${page}">${esc(label)}</a>`;
 const pill = (label, tone = '') => `<span class="pill ${tone}">${esc(label)}</span>`;
 const options = (values, chosen) => values.map(value => `<option${value === chosen ? ' selected' : ''}>${esc(value)}</option>`).join('');
+const roleLabel = role => ({ Admin: 'Admin', Trainer: 'Teacher', Trainee: 'Student' })[role];
+const roleOptions = (roles, chosen) => roles.map(role =>
+  `<option value="${esc(role)}"${role === chosen ? ' selected' : ''}>${esc(roleLabel(role))}</option>`).join('');
 const courseOptions = chosen => state.data.courses.filter(c => c.owner === state.data.user.id).map(c => `<option value="${c.id}"${c.id === chosen ? ' selected' : ''}>${esc(c.title)}</option>`).join('');
 const head = (title, description, action = '') => `<header class="page-head"><div><h1>${esc(title)}</h1><p>${esc(description)}</p></div>${action}</header>`;
 const section = (title, body, action = '') => `<section><header class="section-head"><h2>${esc(title)}</h2>${action}</header>${body}</section>`;
@@ -49,11 +52,11 @@ const updateKinds = {
 };
 const roleNavigation = {
   Trainee: [
-    ['Workspace', [['overview','Overview','home'],['courses','Course catalog','grid'],['learning','My learning','book'],['assessments','Assessments','clipboard'],['library','Trainer library','library']]],
+    ['Workspace', [['overview','Overview','home'],['courses','Course catalog','grid'],['learning','My learning','book'],['assessments','Assessments','clipboard'],['library','Teacher library','library']]],
     ['Personal', [['certificates','Certificates','award'],['profile','My profile','user']]]
   ],
   Trainer: [
-    ['Workspace', [['overview','Overview','home'],['courses','My courses','book'],['assessments','Questionnaires','clipboard'],['library','Trainer library','library'],['participation','Participation','chart']]],
+    ['Workspace', [['overview','Overview','home'],['courses','My courses','book'],['assessments','Questionnaires','clipboard'],['library','Teacher library','library'],['participation','Participation','chart']]],
     ['Personal', [['profile','My profile','user']]]
   ],
   Admin: [
@@ -117,7 +120,7 @@ function traineeHome() {
   const firstName = user.name.split(/\s+/)[0];
   const date = new Intl.DateTimeFormat('en', { weekday:'long', month:'long', day:'numeric' }).format(new Date());
   return `<header class="page-head"><div><p class="kicker">Your learning hub</p><h1>Welcome back, ${esc(firstName)}.</h1><p>Pick up where you left off or find something new to learn.</p></div><span class="today">${icon('calendar')}${esc(date)}</span></header>
-    <section class="hero"><div class="hero-copy"><div class="kicker">${open ? 'Continue learning' : 'Course catalog'}</div><h2>${open ? esc(open.title) : 'Make time to learn something new'}</h2><p>${open ? `${esc(open.category)} · ${open.lessons.length} lessons · ${esc(open.duration)}` : courses.length ? 'Browse courses published by your trainers.' : 'Your trainer’s courses will appear here once they publish them.'}</p>${open ? `<div class="hero-progress"><span class="progress-dots" aria-hidden="true">${open.lessons.slice(0, 10).map((_,i) => `<i class="${i < open.progress.length ? 'done' : ''}"></i>`).join('')}</span>${open.progress.length} of ${open.lessons.length} lessons complete</div>${button('Resume course','resume',open.id,'light','play')}` : '<a class="btn light" href="#courses">Browse courses</a>'}</div>${art()}</section>
+    <section class="hero"><div class="hero-copy"><div class="kicker">${open ? 'Continue learning' : 'Course catalog'}</div><h2>${open ? esc(open.title) : 'Make time to learn something new'}</h2><p>${open ? `${esc(open.category)} · ${open.lessons.length} lessons · ${esc(open.duration)}` : courses.length ? 'Browse courses published by your teachers.' : 'Your teacher’s courses will appear here once they publish them.'}</p>${open ? `<div class="hero-progress"><span class="progress-dots" aria-hidden="true">${open.lessons.slice(0, 10).map((_,i) => `<i class="${i < open.progress.length ? 'done' : ''}"></i>`).join('')}</span>${open.progress.length} of ${open.lessons.length} lessons complete</div>${button('Resume course','resume',open.id,'light','play')}` : '<a class="btn light" href="#courses">Browse courses</a>'}</div>${art()}</section>
     ${stats([['Enrolled courses',enrolled.length,'book','rust'],['Pending assessments',upcoming.length,'clipboard','sage'],['Certificates earned',completed.length,'award','gold']])}
     <div class="dash-grid">${section('My learning', enrolled.length ? list(enrolled.slice(0,3).map(courseRow).join('')) : empty('Enrolled courses will appear here.'),link('View all','learning'))}
     ${section('Campus updates',updateRows(3),link('View all','updates'))}</div>`;
@@ -129,14 +132,14 @@ function managerHome() {
   const counts = admin
     ? [['Active courses',owned.length,'book','rust'],['Total enrollments',data.participation.length,'users','sage'],['Certificates issued',data.participation.filter(p => p.completed).length,'award','gold'],['Assessments',data.quizzes.length,'clipboard','rust'],['Assessments submitted',data.scores.length,'chart','sage'],['Pending users',pending,'user','gold']]
     : [['Courses you manage',owned.length,'book','rust'],['Course enrollments',data.participation.length,'users','sage'],['Assessment submissions',data.scores.length,'clipboard','gold']];
-  return head(admin ? 'Admin overview' : 'Trainer overview', admin ? 'Manage access and keep track of learning across the workspace.' : 'Manage course materials and monitor your trainees’ progress.',
+  return head(admin ? 'Admin overview' : 'Teacher overview', admin ? 'Manage access and keep track of learning across the workspace.' : 'Manage course materials and monitor your students’ progress.',
     admin ? button('Publish update','publish','','','add') : button('Create course','create-course','','','add')) + stats(counts)
     + `<div class="dash-grid">${section(admin ? 'Enrollment activity' : 'Your courses',
-      admin ? participationTable(data.participation.slice(0,5)) : owned.length ? list(owned.map(c => `<div class="list-row">${tile(c.theme)}<div><h3>${esc(c.title)}</h3><p>${esc(c.category)} · ${c.lessons.length} lessons</p></div>${button('View course','course-detail',c.id,'outline')}</div>`).join('')) : empty('Create a course to start building your trainer workspace.'),
+      admin ? participationTable(data.participation.slice(0,5)) : owned.length ? list(owned.map(c => `<div class="list-row">${tile(c.theme)}<div><h3>${esc(c.title)}</h3><p>${esc(c.category)} · ${c.lessons.length} lessons</p></div>${button('View course','course-detail',c.id,'outline')}</div>`).join('')) : empty('Create a course to start building your teacher workspace.'),
       link(admin ? 'View analytics' : 'Manage courses', admin ? 'participation' : 'courses'))}${section('Campus updates',updateRows(3),link('View all','updates'))}</div>`;
 }
 function catalogCards(courses) {
-  return courses.length ? courses.map(c => `<article class="list catalog-card">${tile(c.theme)}<div class="card-copy"><span class="meta">${esc(c.category)} · ${esc(c.duration)}</span><h2>${esc(c.title)}</h2><p>${esc(c.description)}</p><p class="meta">${esc(c.trainer)} · ${c.lessons.length} lessons</p>${button(c.enrolled ? 'View course' : 'Course details','course-detail',c.id,'outline')}</div></article>`).join('') : empty(state.data.courses.length ? 'No courses match these filters.' : 'Courses will appear when a trainer publishes them.');
+  return courses.length ? courses.map(c => `<article class="list catalog-card">${tile(c.theme)}<div class="card-copy"><span class="meta">${esc(c.category)} · ${esc(c.duration)}</span><h2>${esc(c.title)}</h2><p>${esc(c.description)}</p><p class="meta">${esc(c.trainer)} · ${c.lessons.length} lessons</p>${button(c.enrolled ? 'View course' : 'Course details','course-detail',c.id,'outline')}</div></article>`).join('') : empty(state.data.courses.length ? 'No courses match these filters.' : 'Courses will appear when a teacher publishes them.');
 }
 function catalog() {
   const trainer = state.data.user.role === 'Trainer';
@@ -164,11 +167,11 @@ function assessments() {
     `<div class="section-stack">${body || empty('There are no published assessments yet.')}</div>`;
 }
 function resourceRows(resources) {
-  return resources.length ? list(resources.map(r => `<article class="list-row"><span class="stat-icon sage">${icon(r.kind === 'Recorded lecture' ? 'play' : 'library')}</span><div><h3>${esc(r.title)}</h3><p>${esc(r.kind)} · ${esc(r.trainer)}${r.course ? ' · ' + esc(r.course) : ''}</p></div><a class="btn outline" href="/api/download/${encodeURIComponent(r.id)}">${icon('download')} Download</a>${r.kind === 'Recorded lecture' ? button('Play recording','lecture',encodeURIComponent(r.id),'outline','play') : ''}</article>`).join('')) : empty(state.data.resources.length ? 'No resources match these filters.' : 'Study materials, presentations, and recordings will appear when a trainer uploads them.');
+  return resources.length ? list(resources.map(r => `<article class="list-row"><span class="stat-icon sage">${icon(r.kind === 'Recorded lecture' ? 'play' : 'library')}</span><div><h3>${esc(r.title)}</h3><p>${esc(r.kind)} · ${esc(r.trainer)}${r.course ? ' · ' + esc(r.course) : ''}</p></div><a class="btn outline" href="/api/download/${encodeURIComponent(r.id)}">${icon('download')} Download</a>${r.kind === 'Recorded lecture' ? button('Play recording','lecture',encodeURIComponent(r.id),'outline','play') : ''}</article>`).join('')) : empty(state.data.resources.length ? 'No resources match these filters.' : 'Study materials, presentations, and recordings will appear when a teacher uploads them.');
 }
 function library() {
   const trainer = state.data.user.role === 'Trainer';
-  return head('Trainer library','Find recorded lectures, presentations and study materials.',trainer ? button('Upload resource','upload','','','add') : '') +
+  return head('Teacher library','Find recorded lectures, presentations and study materials.',trainer ? button('Upload resource','upload','','','add') : '') +
     `<div class="filters"><label class="search-field">${icon('search')}<input id="library-search" type="search" placeholder="Search resources" aria-label="Search resources"></label><select id="library-kind" aria-label="Resource type"><option value="">All resource types</option>${options(['Recorded lecture','Presentation','Study material'])}</select></div><div id="library-results">${resourceRows(state.data.resources)}</div>`;
 }
 const profileFields = [['Qualifications','qualifications'],['Work experience','experience'],['Interests','interests'],['Skills and subjects','skills'],['Professional certificates','certificates']];
@@ -184,21 +187,21 @@ function certificates() {
   return head('Certificates','View certificates issued when you complete every lesson in a course.') + (records.length ? list(records.join('')) : empty('Complete a course to earn your first certificate.'));
 }
 function participationTable(records) {
-  return table(['Trainee','Course','Lessons','Completion'],records.map(p => [esc(p.name),esc(p.title),`${p.progress} / ${p.lessonCount}`,p.completed ? pill('Completed') : pill('In progress','gold')]),'No enrollment activity yet.');
+  return table(['Student','Course','Lessons','Completion'],records.map(p => [esc(p.name),esc(p.title),`${p.progress} / ${p.lessonCount}`,p.completed ? pill('Completed') : pill('In progress','gold')]),'No enrollment activity yet.');
 }
 function participation() {
   const { participation, scores, feedback, user } = state.data;
   const admin = user.role === 'Admin';
-  return head(admin ? 'Learning analytics' : 'Participation','Review course progress, assessment performance and trainee feedback.') + `<div class="section-stack">
+  return head(admin ? 'Learning analytics' : 'Participation','Review course progress, assessment performance and student feedback.') + `<div class="section-stack">
     ${section('Course participation',participationTable(participation))}
-    ${section('Assessment results', table(['Trainee','Assessment','Score','Submitted'],scores.map(s => [esc(s.name),esc(s.title),`${s.score} / ${s.total}`,esc(formatDate(s.submitted))]),'No assessments have been submitted.'))}
+    ${section('Assessment results', table(['Student','Assessment','Score','Submitted'],scores.map(s => [esc(s.name),esc(s.title),`${s.score} / ${s.total}`,esc(formatDate(s.submitted))]),'No assessments have been submitted.'))}
     ${section('Course feedback', table(['Course','Rating','Feedback'],feedback.map(f => [esc(f.title),`${f.rating} / 5`,esc(f.comment)]),'No course feedback yet.'))}
     </div>`;
 }
 function userManagement() {
   const { users, user } = state.data;
   return head('User management','Approve registrations, assign roles and manage workspace access.') +
-    table(['Name','Email','Role','Status','Access'],users.map(u => [esc(u.name),esc(u.email),esc(u.role),pill(u.status,u.status === 'Approved' ? '' : u.status === 'Pending' ? 'gold' : 'rust'),u.id === user.id ? '<span class="meta">You</span>' : button('Manage','user-access',u.id,'outline')]),'No user registrations yet.');
+    table(['Name','Email','Role','Status','Access'],users.map(u => [esc(u.name),esc(u.email),esc(roleLabel(u.role)),pill(u.status,u.status === 'Approved' ? '' : u.status === 'Pending' ? 'gold' : 'rust'),u.id === user.id ? '<span class="meta">You</span>' : button('Manage','user-access',u.id,'outline')]),'No user registrations yet.');
 }
 function competencyResults(value) {
   const query = value.trim().toLowerCase();
@@ -209,10 +212,10 @@ function competencyResults(value) {
     const matches = [...new Set([...skills, ...subjects])].filter(s => !query || s.toLowerCase().includes(query) || query.includes(s.toLowerCase()));
     return { ...u, skills, subjects, matches };
   }).filter(u => !query || u.matches.length).sort((a,b) => b.matches.length - a.matches.length);
-  return table(['Trainer','Matching competencies','Qualifications','Training subjects'],trainers.map(t => [esc(t.name),esc(t.matches.join(', ') || '—'),esc(t.profile.qualifications || '—'),esc(t.subjects.join(', ') || '—')]),'No approved trainers match this subject.');
+  return table(['Teacher','Matching competencies','Qualifications','Training subjects'],trainers.map(t => [esc(t.name),esc(t.matches.join(', ') || '—'),esc(t.profile.qualifications || '—'),esc(t.subjects.join(', ') || '—')]),'No approved teachers match this subject.');
 }
 function competency() {
-  return head('Competency mapping','Find approved trainers by declared skills and course subjects.') +
+  return head('Competency mapping','Find approved teachers by declared skills and course subjects.') +
     `<div class="filters"><label class="search-field">${icon('search')}<input id="competency-search" type="search" placeholder="Find a skill or subject" aria-label="Find a skill or subject" list="subjects"></label><datalist id="subjects">${options([...new Set(state.data.courses.map(c => c.category))])}</datalist></div><div id="competency-results">${competencyResults('')}</div>`;
 }
 function updates() {
@@ -235,25 +238,25 @@ function renderWorkspace(focus) {
   const label = groups.flatMap(group => group[1]).find(entry => entry[0] === current)?.[1] || 'Campus updates';
   const nav = groups.map(([title, links]) => `<div class="nav-group"><p class="nav-title">${esc(title)}</p>${links.map(([id,name,glyph]) => `<a class="nav-item" href="#${id}"${id === current ? ' aria-current="page"' : ''}>${icon(glyph)}${esc(name)}</a>`).join('')}</div>`).join('');
   root.innerHTML = `<div class="layout"><aside class="sidebar" id="sidebar">${brand()}<nav aria-label="Workspace navigation" class="section-stack">${nav}</nav><div class="sidebar-bottom">
-    ${state.session.demo ? `<div class="switcher"><label for="demo-role">Demo workspace</label><select id="demo-role" aria-label="Switch demo role">${options(['Trainee','Trainer','Admin'],user.role)}</select></div>` : ''}
-    <div class="account">${avatar(user.name)}<div class="account-info"><strong>${esc(user.name)}</strong><small>${esc(user.role)}</small></div><button class="icon-button" type="button" data-action="logout" aria-label="Sign out" title="Sign out">${icon('exit')}</button></div></div></aside>
+    ${state.session.demo ? `<div class="switcher"><label for="demo-role">Demo workspace</label><select id="demo-role" aria-label="Switch demo role">${roleOptions(['Trainee','Trainer','Admin'],user.role)}</select></div>` : ''}
+    <div class="account">${avatar(user.name)}<div class="account-info"><strong>${esc(user.name)}</strong><small>${esc(roleLabel(user.role))}</small></div><button class="icon-button" type="button" data-action="logout" aria-label="Sign out" title="Sign out">${icon('exit')}</button></div></div></aside>
     <button class="menu-shade" type="button" data-action="menu" aria-label="Close navigation" hidden></button>
     <div class="workspace"><header class="topbar"><div class="breadcrumb"><button class="icon-button menu-button" data-action="menu" aria-label="Toggle navigation" aria-controls="sidebar" aria-expanded="false">${icon('menu')}</button><span class="root">Workspace</span><span class="slash">/</span><strong>${esc(label)}</strong></div><div class="top-actions"><a class="icon-button" href="#updates" aria-label="Campus updates" title="Campus updates">${icon('bell')}</a><a class="avatar" href="#profile" aria-label="My profile">${esc(initials(user.name))}</a></div></header>
     <main class="main" id="main" tabindex="-1">${views[current]()}</main></div></div>`;
-  document.title = label + ' | Capacity Connect';
+  document.title = label + ' | Schrödinger’s LMS';
   if (focus) document.querySelector('#main').focus();
 }
 function renderAuth() {
   const isSignup = state.auth === 'signup', demo = state.session?.demo;
   root.innerHTML = `<div class="auth"><div class="auth-art">${brand()}<h1>Build skills that make a difference.</h1><p>Organizational training, assessments and resources in one workspace.</p>${art()}</div><main class="auth-main" id="main"><div class="auth-form">
-    <h2>${isSignup ? 'Create an account' : 'Sign in to Capacity Connect'}</h2>
+    <h2>${isSignup ? 'Create an account' : 'Sign in to Schrödinger’s LMS'}</h2>
     <form class="form" data-form="${isSignup ? 'signup' : 'login'}">
       ${isSignup ? field('Full name','name','required maxlength="80" autocomplete="name"') : ''}${field('Email','email','type="email" required autocomplete="email"')}
       ${field('Password','password',isSignup ? 'type="password" required minlength="12" maxlength="128" autocomplete="new-password"' : 'type="password" required maxlength="128" autocomplete="current-password"')}
-      ${select(isSignup ? 'Requested role' : 'Sign in as','role','<option value="">Choose your role</option>' + options(isSignup ? ['Trainee','Trainer'] : ['Trainee','Trainer','Admin']),'required')}${isSignup ? '<p class="form-help">Use at least 12 characters. An admin approves new accounts before you can sign in.</p>' : ''}
+      ${select(isSignup ? 'Requested role' : 'Sign in as','role','<option value="">Choose your role</option>' + roleOptions(isSignup ? ['Trainee','Trainer'] : ['Trainee','Trainer','Admin']),'required')}${isSignup ? '<p class="form-help">Use at least 12 characters. An admin approves new accounts before you can sign in.</p>' : ''}
       <p class="form-error" role="alert"></p><button class="btn" type="submit">${isSignup ? 'Request access' : 'Sign in'}</button></form>
       <p><button class="link" data-action="toggle-auth">${isSignup ? 'Back to sign in' : 'Create an account'}</button></p>
-    ${demo ? '<p><button class="btn outline" data-action="enter-demo">Open trainee demo</button></p>' : ''}</div></main></div>`;
+    ${demo ? '<p><button class="btn outline" data-action="enter-demo">Open student demo</button></p>' : ''}</div></main></div>`;
 }
 const findCourse = id => state.data.courses.find(c => c.id === id);
 function courseDetail(course) {
@@ -298,7 +301,7 @@ function createDialog() {
 }
 function questionnaireDialog() {
   if (!courseOptions()) {
-    openDialog('New questionnaire','<p>Create a course first so trainees can enroll and access its questionnaire.</p><div class="form-actions">' + button('Create course','create-course') + '</div>');
+    openDialog('New questionnaire','<p>Create a course first so students can enroll and access its questionnaire.</p><div class="form-actions">' + button('Create course','create-course') + '</div>');
     return;
   }
   openDialog('New questionnaire', feedbackForm('questionnaire',
@@ -322,7 +325,7 @@ function changeUser(id) {
   const person = state.data.users.find(u => u.id === id);
   if (!person) return;
   openDialog('Manage access',`<p>${esc(person.name)} · ${esc(person.email)}</p>` +
-    feedbackForm('user',hidden('id',id) + select('Role','role',options(['Trainee','Trainer','Admin'],person.role)) +
+    feedbackForm('user',hidden('id',id) + select('Role','role',roleOptions(['Trainee','Trainer','Admin'],person.role)) +
     select('Approval status','status',options(['Pending','Approved','Suspended'],person.status)),'Save access'));
 }
 async function switchRole(role) {
@@ -388,7 +391,7 @@ async function onClick(event) {
       const resource = state.data.resources.find(r => r.id === resourceId && r.kind === 'Recorded lecture');
       if (resource) openDialog(resource.title, `<video class="recorded-lecture" controls playsinline preload="metadata" src="/api/download/${encodeURIComponent(resource.id)}?inline=1"></video><a class="link" href="/api/download/${encodeURIComponent(resource.id)}">Download recording</a>`);
     } else if (action === 'certificate' && course?.completed) {
-      openDialog('Certificate of completion',`<div class="certificate"><span class="stat-icon gold">${icon('award')}</span><p>Capacity Connect</p><h3>${esc(state.data.user.name)}</h3><p>completed</p><h4>${esc(course.title)}</h4><p>${esc(formatDate(course.completed,true))}</p></div><div class="form-actions">${button('Print certificate','print','','outline')}</div>`);
+      openDialog('Certificate of completion',`<div class="certificate"><span class="stat-icon gold">${icon('award')}</span><p>Schrödinger’s LMS</p><h3>${esc(state.data.user.name)}</h3><p>completed</p><h4>${esc(course.title)}</h4><p>${esc(formatDate(course.completed,true))}</p></div><div class="form-actions">${button('Print certificate','print','','outline')}</div>`);
     } else if (action === 'print') window.print();
     else if (action === 'update') {
       const item = state.data.announcements.find(a => a.id === id);
