@@ -1,42 +1,34 @@
 # Capacity Connect
 
-Capacity Connect is a learning portal for the P15 Smart Education challenge. It uses Node.js 24, SQLite, and plain HTML, CSS, and JavaScript. It has no package dependencies.
+Capacity Connect is a role-based learning portal for the P15 Smart Education challenge. The Supabase-backed version uses Node.js 24 and plain HTML, CSS, and JavaScript. It has no package dependencies.
 
-## Run the demo
+## Open the Supabase-backed preview
 
-From this directory, run:
+1. Install Node.js 24 if needed, extract the project ZIP, and open PowerShell in the extracted `capacity-connect` folder.
+2. Run `node start-supabase.mjs`. The terminal prints a short SQL statement and waits.
+3. Open the Capacity Connect project in Supabase. Choose **SQL Editor**, open a new query, paste the statement, and click **Run**. This pairs your running preview with the project using a separate local key.
+4. Return to PowerShell and press Enter. Open [http://127.0.0.1:4173](http://127.0.0.1:4173). Keep PowerShell open while you test.
 
-```powershell
-node server.mjs
-```
+The supplied Admin, Trainer, and Trainee test accounts are already approved. Anyone can request Trainee or Trainer access from **Create an account**. An admin approves the request before sign-in. Choose the account's assigned role on the sign-in screen. The server checks that role and scopes each account's data.
 
-Open [http://127.0.0.1:4173](http://127.0.0.1:4173). The demo opens as trainee Aditi Sharma. Use the **Demo workspace** menu in the sidebar to switch between Trainee, Trainer, and Admin. On a narrow screen, open the navigation menu first.
+The student catalog and library start empty. Sign in as Main Trainer and use **Create course** to publish a course or **Trainer library → Upload resource** to add a file. Sign out and sign in as the student to see the published content. Student progress, assessment attempts, and certificates belong to that student account.
 
-- **Trainee** can update a professional profile, browse and enroll in courses, complete lessons, attempt an assessment, submit feedback, and print a completion certificate.
-- **Trainer** can publish courses and timed multiple-choice questionnaires, upload recordings, presentations and study materials, and review participation, scores, and feedback for their courses.
-- **Admin** can approve, suspend, and assign roles to users, monitor learning activity, match approved trainers to skills and subjects, and publish campus updates.
+## Run in a hosting environment
 
-The demo uses fictitious people and sample training material. Local changes persist in `data/demo`.
+Configure these environment settings on the server:
 
-## Run with real accounts
+- `CAPACITY_SUPABASE_URL` is the Supabase project URL.
+- `CAPACITY_SUPABASE_PUBLISHABLE_KEY` is the project's publishable API key.
+- `CAPACITY_SUPABASE_SECRET` is a 64-character lowercase hexadecimal server key. Store the raw key only in the hosting provider's secret settings. Its SHA-256 hash belongs in a named row in `capacity_private.workspace_host_keys`. For a new host, generate a fresh server key and register it using the SQL shape printed by the local preview command, with a distinct name.
+- For a Node server, set `CAPACITY_ORIGIN` to the final HTTPS URL and configure `CAPACITY_HOST` and `PORT` for the reverse proxy or host.
 
-Use a separate directory for live data. Set the initial administrator's credentials in the process environment and start live mode:
+Run `node server.mjs` on Node hosting. For the existing Sites project, run `node build-site.mjs` to build the Worker. Publish the updated build before changing Site access from owner-only to public. The new build enforces Capacity Connect sign-in on application data.
 
-```powershell
-$env:CAPACITY_ADMIN_EMAIL = 'admin@example.org'
-$env:CAPACITY_ADMIN_PASSWORD = Read-Host 'Initial admin password' -MaskInput
-node server.mjs --live
-```
+Both Supabase migrations in `supabase/migrations/` are already applied to the configured project. On a fresh project, apply them in order and insert a `capacity_private.workspace_configuration` row containing the SHA-256 hash of your server key before starting the app. The existing test accounts use this app's login, with bcrypt password hashes in the private schema. They are app accounts rather than Supabase Dashboard accounts.
 
-The initial administrator password must contain at least 12 characters. After the first boot the administrator account is stored in the database. The bootstrap value does not reset an existing account. Sign in as the administrator to approve new Trainee and Trainer registrations. Live mode disables demo access and uses `data/live` by default.
+The database stores profiles, sessions, courses, assessments, resource metadata, and file contents. Application tables are in a private schema. The server calls a fixed allowlist of database operations through a secret-protected function. `supabase/queries.json` maps each server query to a fixed operation in the migrations. When changing these queries, keep the mapping and the database function in sync with an additional migration.
 
-Optional configuration includes `PORT`, `CAPACITY_HOST`, `CAPACITY_ORIGIN`, and `CAPACITY_DATA`. For network deployment, put the application behind an HTTPS reverse proxy, set `CAPACITY_ORIGIN` to the external HTTPS origin, and arrange regular backups of the database and uploads. The local deployment uses a single SQLite database. The private Sites demo build uses D1 and R2.
+## Offline development
 
-## Source layout
-
-- `public/` contains the browser interface.
-- `api.mjs` holds access controls and the application API.
-- `schema.sql` defines the data model.
-- `server.mjs` runs the standalone Node server.
-- `worker.mjs` and `build-site.mjs` package the private hosted demo. Hosted visitors authenticate through Sites and use sample role switching. Real account signup runs in the standalone live deployment.
+Use `node server.mjs --demo` for an isolated local SQLite demo. To use SQLite with real local accounts, set `CAPACITY_ADMIN_EMAIL` and `CAPACITY_ADMIN_PASSWORD` and run `node server.mjs --live`. Its database and uploads use `data/live` unless you set `CAPACITY_DATA`.
 

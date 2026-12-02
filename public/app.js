@@ -117,7 +117,7 @@ function traineeHome() {
   const firstName = user.name.split(/\s+/)[0];
   const date = new Intl.DateTimeFormat('en', { weekday:'long', month:'long', day:'numeric' }).format(new Date());
   return `<header class="page-head"><div><p class="kicker">Your learning hub</p><h1>Welcome back, ${esc(firstName)}.</h1><p>Pick up where you left off or find something new to learn.</p></div><span class="today">${icon('calendar')}${esc(date)}</span></header>
-    <section class="hero"><div class="hero-copy"><div class="kicker">${open ? 'Continue learning' : 'Course catalog'}</div><h2>${open ? esc(open.title) : 'Make time to learn something new'}</h2><p>${open ? `${esc(open.category)} · ${open.lessons.length} lessons · ${esc(open.duration)}` : 'Explore courses in programme management, digital skills and leadership.'}</p>${open ? `<div class="hero-progress"><span class="progress-dots" aria-hidden="true">${open.lessons.slice(0, 10).map((_,i) => `<i class="${i < open.progress.length ? 'done' : ''}"></i>`).join('')}</span>${open.progress.length} of ${open.lessons.length} lessons complete</div>${button('Resume course','resume',open.id,'light','play')}` : '<a class="btn light" href="#courses">Browse courses</a>'}</div>${art()}</section>
+    <section class="hero"><div class="hero-copy"><div class="kicker">${open ? 'Continue learning' : 'Course catalog'}</div><h2>${open ? esc(open.title) : 'Make time to learn something new'}</h2><p>${open ? `${esc(open.category)} · ${open.lessons.length} lessons · ${esc(open.duration)}` : courses.length ? 'Browse courses published by your trainers.' : 'Your trainer’s courses will appear here once they publish them.'}</p>${open ? `<div class="hero-progress"><span class="progress-dots" aria-hidden="true">${open.lessons.slice(0, 10).map((_,i) => `<i class="${i < open.progress.length ? 'done' : ''}"></i>`).join('')}</span>${open.progress.length} of ${open.lessons.length} lessons complete</div>${button('Resume course','resume',open.id,'light','play')}` : '<a class="btn light" href="#courses">Browse courses</a>'}</div>${art()}</section>
     ${stats([['Enrolled courses',enrolled.length,'book','rust'],['Pending assessments',upcoming.length,'clipboard','sage'],['Certificates earned',completed.length,'award','gold']])}
     <div class="dash-grid">${section('My learning', enrolled.length ? list(enrolled.slice(0,3).map(courseRow).join('')) : empty('Enrolled courses will appear here.'),link('View all','learning'))}
     ${section('Campus updates',updateRows(3),link('View all','updates'))}</div>`;
@@ -136,7 +136,7 @@ function managerHome() {
       link(admin ? 'View analytics' : 'Manage courses', admin ? 'participation' : 'courses'))}${section('Campus updates',updateRows(3),link('View all','updates'))}</div>`;
 }
 function catalogCards(courses) {
-  return courses.length ? courses.map(c => `<article class="list catalog-card">${tile(c.theme)}<div class="card-copy"><span class="meta">${esc(c.category)} · ${esc(c.duration)}</span><h2>${esc(c.title)}</h2><p>${esc(c.description)}</p><p class="meta">${esc(c.trainer)} · ${c.lessons.length} lessons</p>${button(c.enrolled ? 'View course' : 'Course details','course-detail',c.id,'outline')}</div></article>`).join('') : empty('No courses match these filters.');
+  return courses.length ? courses.map(c => `<article class="list catalog-card">${tile(c.theme)}<div class="card-copy"><span class="meta">${esc(c.category)} · ${esc(c.duration)}</span><h2>${esc(c.title)}</h2><p>${esc(c.description)}</p><p class="meta">${esc(c.trainer)} · ${c.lessons.length} lessons</p>${button(c.enrolled ? 'View course' : 'Course details','course-detail',c.id,'outline')}</div></article>`).join('') : empty(state.data.courses.length ? 'No courses match these filters.' : 'Courses will appear when a trainer publishes them.');
 }
 function catalog() {
   const trainer = state.data.user.role === 'Trainer';
@@ -164,7 +164,7 @@ function assessments() {
     `<div class="section-stack">${body || empty('There are no published assessments yet.')}</div>`;
 }
 function resourceRows(resources) {
-  return resources.length ? list(resources.map(r => `<article class="list-row"><span class="stat-icon sage">${icon(r.kind === 'Recorded lecture' ? 'play' : 'library')}</span><div><h3>${esc(r.title)}</h3><p>${esc(r.kind)} · ${esc(r.trainer)}${r.course ? ' · ' + esc(r.course) : ''}</p></div><a class="btn outline" href="/api/download/${encodeURIComponent(r.id)}">${icon('download')} Download</a>${r.kind === 'Recorded lecture' ? button('Play recording','lecture',encodeURIComponent(r.id),'outline','play') : ''}</article>`).join('')) : empty('No resources match these filters.');
+  return resources.length ? list(resources.map(r => `<article class="list-row"><span class="stat-icon sage">${icon(r.kind === 'Recorded lecture' ? 'play' : 'library')}</span><div><h3>${esc(r.title)}</h3><p>${esc(r.kind)} · ${esc(r.trainer)}${r.course ? ' · ' + esc(r.course) : ''}</p></div><a class="btn outline" href="/api/download/${encodeURIComponent(r.id)}">${icon('download')} Download</a>${r.kind === 'Recorded lecture' ? button('Play recording','lecture',encodeURIComponent(r.id),'outline','play') : ''}</article>`).join('')) : empty(state.data.resources.length ? 'No resources match these filters.' : 'Study materials, presentations, and recordings will appear when a trainer uploads them.');
 }
 function library() {
   const trainer = state.data.user.role === 'Trainer';
@@ -246,13 +246,13 @@ function renderWorkspace(focus) {
 function renderAuth() {
   const isSignup = state.auth === 'signup', demo = state.session?.demo;
   root.innerHTML = `<div class="auth"><div class="auth-art">${brand()}<h1>Build skills that make a difference.</h1><p>Organizational training, assessments and resources in one workspace.</p>${art()}</div><main class="auth-main" id="main"><div class="auth-form">
-    <h2>${state.session?.hosted ? 'Explore the workspace' : isSignup ? 'Create an account' : 'Sign in'}</h2>
-    ${state.session?.hosted ? '<p>Choose a sample role to explore Capacity Connect.</p>' : `<form class="form" data-form="${isSignup ? 'signup' : 'login'}">
+    <h2>${isSignup ? 'Create an account' : 'Sign in to Capacity Connect'}</h2>
+    <form class="form" data-form="${isSignup ? 'signup' : 'login'}">
       ${isSignup ? field('Full name','name','required maxlength="80" autocomplete="name"') : ''}${field('Email','email','type="email" required autocomplete="email"')}
       ${field('Password','password',isSignup ? 'type="password" required minlength="12" maxlength="128" autocomplete="new-password"' : 'type="password" required maxlength="128" autocomplete="current-password"')}
-      ${isSignup ? select('Requested role','role',options(['Trainee','Trainer'])) + '<p class="form-help">Use at least 12 characters. An admin approves new accounts before you can sign in.</p>' : ''}
+      ${select(isSignup ? 'Requested role' : 'Sign in as','role','<option value="">Choose your role</option>' + options(isSignup ? ['Trainee','Trainer'] : ['Trainee','Trainer','Admin']),'required')}${isSignup ? '<p class="form-help">Use at least 12 characters. An admin approves new accounts before you can sign in.</p>' : ''}
       <p class="form-error" role="alert"></p><button class="btn" type="submit">${isSignup ? 'Request access' : 'Sign in'}</button></form>
-      <p><button class="link" data-action="toggle-auth">${isSignup ? 'Back to sign in' : 'Request an account'}</button></p>`}
+      <p><button class="link" data-action="toggle-auth">${isSignup ? 'Back to sign in' : 'Create an account'}</button></p>
     ${demo ? '<p><button class="btn outline" data-action="enter-demo">Open trainee demo</button></p>' : ''}</div></main></div>`;
 }
 const findCourse = id => state.data.courses.find(c => c.id === id);

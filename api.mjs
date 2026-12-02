@@ -55,7 +55,7 @@ export async function initialize(db, options) {
   if (options.adminEmail && options.adminPassword) {
     const email = options.adminEmail.trim().toLowerCase();
     const admin = await db.one('SELECT id FROM users WHERE email = ?', email);
-    if (!admin) await db.run("INSERT OR IGNORE INTO users(name,email,password,role,status) VALUES (?,?,?,'Admin','Approved')", 'Workspace Admin', email, await passwordHash(options.adminPassword));
+    if (!admin) await db.run("INSERT OR IGNORE INTO users(name,email,password,role,status) VALUES (?,?,?,'Admin','Approved')", 'Workspace Admin', email, await (options.hashPassword || passwordHash)(options.adminPassword));
   }
 }
 
@@ -65,11 +65,21 @@ export async function handle(request, options) {
   const path = url.pathname;
   const method = request.method;
   const post = method === 'POST';
-  const hosted = options.hosted === true;
   const cookie = (value, age) => cookieName + '=' + value + '; Path=/; HttpOnly; SameSite=Lax; Max-Age=' + age + (url.protocol === 'https:' ? '; Secure' : '');
+  const boundedBody = max => {
+    if (Number(request.headers.get('content-length')) > max) fail(413, 'The submitted form is too large.');
+    if (!request.body) return null;
+    let bytes = 0;
+    return request.body.pipeThrough(new TransformStream({
+      transform(chunk, controller) {
+        bytes += chunk.byteLength;
+        if (bytes > max) fail(413, 'The submitted form is too large.');
+        controller.enqueue(chunk);
+      }
+    }));
+  };
   const read = async () => {
-    const source = await request.text();
-    if (source.length > 220000) fail(413, 'The submitted form is too large.');
+    const source = await new Response(boundedBody(220000)).text();
     try { const payload = JSON.parse(source); if (!payload || typeof payload !== 'object' || Array.isArray(payload)) throw Error(); return payload; }
     catch { fail(400, 'The form data could not be read.'); }
   };
@@ -77,16 +87,15 @@ export async function handle(request, options) {
   try {
     if (!['GET', 'POST'].includes(method)) fail(405, 'Method unavailable.');
     if (post && request.headers.get('origin') !== url.origin) fail(403, 'The request must come from Capacity Connect.');
-    if (hosted && !request.headers.get('oai-authenticated-user-id')) fail(401, 'Sign in to the Site to continue.');
     let user = sessionCookie && await db.one('SELECT u.* FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token = ? AND s.expiry > ?', await digest(sessionCookie), Date.now());
     const startSession = async account => {
       if (sessionCookie) await db.run('DELETE FROM sessions WHERE token = ?', await digest(sessionCookie));
       await db.run('DELETE FROM sessions WHERE expiry <= ?', Date.now());
       const token = random();
       await db.run('INSERT INTO sessions VALUES (?,?,?)', await digest(token), account.id, Date.now() + week * 1000);
-      return json({ user: publicUser(account), demo, hosted }, 200, { 'Set-Cookie': cookie(token, week) });
+      return json({ user: publicUser(account), demo }, 200, { 'Set-Cookie': cookie(token, week) });
     };
-    if (path === '/api/session' && !post) return json({ user: publicUser(user) || null, demo, hosted });
+    if (path === '/api/session' && !post) return json({ user: publicUser(user) || null, demo });
     if (path === '/api/demo' && post && demo) {
       const body = await read();
       const person = demoPeople.find(p => p[2] === body.role && p[4] !== 'Pending');
@@ -100,7 +109,6 @@ export async function handle(request, options) {
       return json({ ok: true }, 200, { 'Set-Cookie': cookie('', 0) });
     }
     if ((path === '/api/signup' || path === '/api/login') && post) {
-      if (hosted) fail(403, 'Use the Site sign-in and demo role selector.');
       const body = await read();
       const email = clean(body.email, 254).toLowerCase();
       const password = typeof body.password === 'string' ? body.password : '';
@@ -116,7 +124,7 @@ export async function handle(request, options) {
         if (!name || password.length < 12 || !roles.slice(0, 2).includes(body.role)) fail(400, 'Enter a name, choose a role, and use at least 12 password characters.');
         if (await db.one('SELECT id FROM users WHERE email = ?', email)) fail(409, 'An account already exists for this email.');
         try {
-          await db.run('INSERT INTO users(name,email,password,role) VALUES (?,?,?,?)', name, email, await passwordHash(password), body.role);
+          await db.run('INSERT INTO users(name,email,password,role) VALUES (?,?,?,?)', name, email, await (options.hashPassword || passwordHash)(password), body.role);
         } catch (error) {
           if (await db.one('SELECT id FROM users WHERE email = ?', email)) fail(409, 'An account already exists for this email.');
           throw error;
@@ -125,8 +133,12 @@ export async function handle(request, options) {
         return json({ pending: true }, 201);
       }
       const account = await db.one('SELECT * FROM users WHERE email = ?', email);
-      const hashed = await passwordHash(password, account?.password?.split(':')[0] || 'invalid-account');
-      if (!account?.password || !sameHash(hashed, account.password)) fail(401, 'Email or password is incorrect.');
+      const valid = options.verifyPassword
+        ? await options.verifyPassword(password, account?.password)
+        : sameHash(await passwordHash(password, account?.password?.split(':')[0] || 'invalid-account'), account?.password || '');
+      if (!account?.password || !valid || (body.role !== undefined && body.role !== account.role)) {
+        fail(401, 'Email, password, or selected role is incorrect.');
+      }
       await db.run('DELETE FROM login_limits WHERE key=?', rateKey);
       if (account.status !== 'Approved') fail(403, 'Your account is awaiting approval or has been suspended.');
       return startSession(account);
@@ -154,13 +166,14 @@ export async function handle(request, options) {
         db.all('SELECT * FROM announcements ORDER BY created DESC,id DESC'),
         db.all('SELECT r.*,u.name AS trainer,c.title AS course FROM resources r LEFT JOIN users u ON r.owner=u.id LEFT JOIN courses c ON c.id=r.course_id ORDER BY r.created DESC')
       ]);
+      const canSee = entry => user.role !== 'Trainer' || entry.owner === user.id;
       const result = {
-        user: publicUser(user), courses: allCourses.map(course => {
+        user: publicUser(user), courses: allCourses.filter(canSee).map(course => {
           const record = enrolled.find(item => item.course_id === course.id);
           const lessons = JSON.parse(course.lessons);
           return { ...course, lessons: lessons.map(([title, content]) => [title, record || course.owner === user.id || user.role === 'Admin' ? content : null]),
             progress: record ? JSON.parse(record.progress) : [], enrolled: !!record, completed: record?.completed || null };
-        }), quizzes, announcements, resources
+        }), quizzes: quizzes.filter(canSee), announcements, resources: resources.filter(canSee)
       };
       if (user.role === 'Trainer' || user.role === 'Admin') {
         const owner = user.role === 'Trainer' ? user.id : null;
@@ -180,11 +193,11 @@ export async function handle(request, options) {
 
     if (path.startsWith('/api/download/') && !post) {
       const resource = await db.one('SELECT * FROM resources WHERE id=?', path.split('/').at(-1));
-      if (!resource) fail(404, 'Resource not found.');
-      const body = await files.get(resource.id);
+      if (!resource || (user.role === 'Trainer' && resource.owner !== user.id)) fail(404, 'Resource not found.');
+      const body = await files.get(resource.id, resource.size);
       if (!body) fail(404, 'Resource file not found.');
       const disposition = url.searchParams.get('inline') === '1' && resource.mime.startsWith('video/') ? 'inline' : 'attachment';
-      return new Response(body, { headers: { 'Content-Type': resource.mime, 'Content-Disposition': disposition + "; filename*=UTF-8''" + encodeURIComponent(resource.filename), 'Cache-Control': 'private, no-store' } });
+      return new Response(body, { headers: { 'Content-Type': resource.mime, 'Content-Disposition': disposition + "; filename*=UTF-8''" + encodeURIComponent(resource.filename), 'Cache-Control': 'private, no-store', 'Content-Length': String(resource.size) } });
     }
     const quizMatch = path.match(/^\/api\/quiz\/(\d+)$/);
     if (quizMatch) {
@@ -207,7 +220,12 @@ export async function handle(request, options) {
     if (path === '/api/upload') {
       allow('Trainer');
       if (Number(request.headers.get('content-length')) > 26_500_000) fail(413, 'Choose a file smaller than 25 MB.');
-      const form = await request.formData();
+      const form = await new Response(boundedBody(26_500_000), {
+        headers: { 'Content-Type': request.headers.get('content-type') || '' }
+      }).formData().catch(error => {
+        if (error instanceof RequestError) throw error;
+        fail(400, 'The uploaded form could not be read.');
+      });
       const file = form.get('file'), title = clean(form.get('title')), kind = form.get('kind');
       if (!(file instanceof File) || !file.size || file.size > 25 * 1024 * 1024 || !fileTypes.has(file.type)) fail(400, 'Upload a PDF, PPT, PPTX, TXT, MP4, or WebM file up to 25 MB.');
       const accepted = kind === 'Recorded lecture' ? file.type.startsWith('video/') :

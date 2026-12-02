@@ -5,35 +5,43 @@ import { Readable } from 'node:stream';
 import { resolve, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { handle, initialize, json } from './api.mjs';
+import { supabaseWorkspace } from './supabase-workspace.mjs';
 
 const root = fileURLToPath(new URL('.', import.meta.url));
-const demo = !process.argv.includes('--live') && process.env.CAPACITY_MODE !== 'live';
+const useSupabase = Boolean(process.env.CAPACITY_SUPABASE_URL);
+const demo = !useSupabase && process.argv.includes('--demo');
 const hostname = process.env.CAPACITY_HOST || '127.0.0.1';
 const port = Number(process.env.PORT || 4173);
 const origin = new URL(process.env.CAPACITY_ORIGIN || 'http://' + hostname + ':' + port).origin;
 const data = resolve(process.env.CAPACITY_DATA || join(root, 'data', demo ? 'demo' : 'live'));
 const adminEmail = process.env.CAPACITY_ADMIN_EMAIL;
 const adminPassword = process.env.CAPACITY_ADMIN_PASSWORD;
-if (!demo && (!adminEmail || !adminPassword || adminPassword.length < 12)) {
-  throw Error('Live mode requires CAPACITY_ADMIN_EMAIL and a CAPACITY_ADMIN_PASSWORD of at least 12 characters.');
+if (!demo && !useSupabase && (!adminEmail || !adminPassword || adminPassword.length < 12)) {
+  throw Error('Set the Supabase environment settings or run node start-supabase.mjs. SQLite live mode requires an admin email and a password of at least 12 characters.');
 }
 if (demo && hostname !== '127.0.0.1' && hostname !== 'localhost') throw Error('Demo mode is restricted to loopback.');
-await mkdir(join(data, 'files'), { recursive: true });
-const store = new DatabaseSync(join(data, 'workspace.sqlite'));
-store.exec('PRAGMA foreign_keys = ON; PRAGMA journal_mode = WAL; PRAGMA busy_timeout = 5000;');
-store.exec(await readFile(join(root, 'schema.sql'), 'utf8'));
-const db = {
-  async one(sql, ...args) { return store.prepare(sql).get(...args); },
-  async all(sql, ...args) { return store.prepare(sql).all(...args); },
-  async run(sql, ...args) { return store.prepare(sql).run(...args); }
-};
-const files = {
-  async put(id, blob) { await writeFile(join(data, 'files', id), new Uint8Array(await blob.arrayBuffer())); },
-  async get(id) { return readFile(join(data, 'files', id)).catch(error => { if (error.code !== 'ENOENT') throw error; return null; }); },
-  async delete(id) { await rm(join(data, 'files', id), { force: true }); }
-};
-const options = { db, files, demo, adminEmail: demo ? null : adminEmail, adminPassword };
-await initialize(db, options);
+async function localWorkspace() {
+  await mkdir(join(data, 'files'), { recursive: true });
+  const store = new DatabaseSync(join(data, 'workspace.sqlite'));
+  store.exec('PRAGMA foreign_keys = ON; PRAGMA journal_mode = WAL; PRAGMA busy_timeout = 5000;');
+  store.exec(await readFile(join(root, 'schema.sql'), 'utf8'));
+  const db = {
+    async one(sql, ...args) { return store.prepare(sql).get(...args); },
+    async all(sql, ...args) { return store.prepare(sql).all(...args); },
+    async run(sql, ...args) { return store.prepare(sql).run(...args); }
+  };
+  const files = {
+    async put(id, blob) { await writeFile(join(data, 'files', id), new Uint8Array(await blob.arrayBuffer())); },
+    async get(id) { return readFile(join(data, 'files', id)).catch(error => { if (error.code !== 'ENOENT') throw error; return null; }); },
+    async delete(id) { await rm(join(data, 'files', id), { force: true }); }
+  };
+  const options = { db, files, demo, adminEmail: demo ? null : adminEmail, adminPassword };
+  await initialize(db, options);
+  return options;
+}
+const options = useSupabase
+  ? supabaseWorkspace(process.env, JSON.parse(await readFile(join(root, 'supabase', 'queries.json'), 'utf8')))
+  : await localWorkspace();
 
 const types = { '/': ['index.html', 'text/html'], '/app.js': ['app.js', 'text/javascript'], '/styles.css': ['styles.css', 'text/css'], '/mark.svg': ['mark.svg', 'image/svg+xml'] };
 const assets = new Map(await Promise.all(Object.entries(types).map(async ([path, [file, type]]) => [path, [await readFile(join(root, 'public', file)), type]])));
@@ -78,4 +86,3 @@ async function reply(req, res) {
 }
 const server = createServer(reply);
 server.listen(port, hostname, () => console.log('Capacity Connect (' + (demo ? 'demo' : 'live') + ') · ' + origin));
-

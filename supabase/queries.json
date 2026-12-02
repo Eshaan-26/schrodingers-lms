@@ -1,0 +1,190 @@
+{
+  "INSERT OR IGNORE INTO users(name,email,role,status,profile) VALUES(?,?,?,?,?)": {
+    "operation": "q_5be529cbf32a71cc",
+    "mode": "run"
+  },
+  "SELECT id FROM users WHERE name = ?": {
+    "operation": "q_8cf010940c5d3c79",
+    "mode": "one"
+  },
+  "INSERT OR IGNORE INTO courses VALUES (?,?,?,?,?,?,?,?,?)": {
+    "operation": "q_1d2c33cc890f58ea",
+    "mode": "run"
+  },
+  "INSERT OR IGNORE INTO questionnaires VALUES (?,?,(SELECT owner FROM courses WHERE id = ?),?,?,?)": {
+    "operation": "q_4794680efd048911",
+    "mode": "run"
+  },
+  "SELECT id FROM users WHERE email = ?": {
+    "operation": "q_a4821a27a4f2a966",
+    "mode": "one"
+  },
+  "INSERT OR IGNORE INTO enrollments(user_id,course_id,progress) VALUES (?,1,'[0]'),(?,2,'[]')": {
+    "operation": "q_6b743f736af7dfb3",
+    "mode": "run"
+  },
+  "INSERT OR IGNORE INTO announcements(id,kind,title,body,created) VALUES (1,'Announcement','December learning calendar','Explore this month’s courses and set aside time to learn with your team.','2026-12-02'),(2,'New content','Data Literacy materials added','Read the quick guide in the trainer library before starting the course.','2026-11-28'),(3,'Achievement','Facilitation cohort graduates','Congratulations to everyone who completed the Facilitation Essentials cohort.','2026-11-24')": {
+    "operation": "q_592ee9b018a48151",
+    "mode": "run"
+  },
+  "SELECT id FROM resources WHERE id = ?": {
+    "operation": "q_559986e53cd3ce9f",
+    "mode": "one"
+  },
+  "INSERT OR IGNORE INTO resources(id,owner,course_id,title,kind,filename,mime,size) VALUES (?,(SELECT owner FROM courses WHERE id=2),2,?,?,?,?,?)": {
+    "operation": "q_ba2367374f923512",
+    "mode": "run"
+  },
+  "INSERT OR IGNORE INTO users(name,email,password,role,status) VALUES (?,?,?,'Admin','Approved')": {
+    "operation": "q_451194a1256f6267",
+    "mode": "run"
+  },
+  "SELECT u.* FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token = ? AND s.expiry > ?": {
+    "operation": "q_e8dd9c40f7efd033",
+    "mode": "one"
+  },
+  "DELETE FROM sessions WHERE token = ?": {
+    "operation": "q_2e659899b3222451",
+    "mode": "run"
+  },
+  "DELETE FROM sessions WHERE expiry <= ?": {
+    "operation": "q_6f21477d90b52a30",
+    "mode": "run"
+  },
+  "INSERT INTO sessions VALUES (?,?,?)": {
+    "operation": "q_8bb9a8a28b183228",
+    "mode": "run"
+  },
+  "SELECT * FROM users WHERE email = ?": {
+    "operation": "q_3e4e5c4be44ef130",
+    "mode": "one"
+  },
+  "SELECT count, until FROM login_limits WHERE key=?": {
+    "operation": "q_746706d6e0d33d72",
+    "mode": "one"
+  },
+  "DELETE FROM login_limits WHERE until <= ?": {
+    "operation": "q_255ad8a6803ae83b",
+    "mode": "run"
+  },
+  "INSERT INTO login_limits VALUES (?,1,?) ON CONFLICT(key) DO UPDATE SET count=count+1": {
+    "operation": "q_125b2df365f919ce",
+    "mode": "run"
+  },
+  "INSERT INTO users(name,email,password,role) VALUES (?,?,?,?)": {
+    "operation": "q_d7a8f1b5779fd533",
+    "mode": "run"
+  },
+  "DELETE FROM login_limits WHERE key=?": {
+    "operation": "q_c37f90470a23e73a",
+    "mode": "run"
+  },
+  "SELECT * FROM courses WHERE id = ?": {
+    "operation": "q_276a39b246fd61e5",
+    "mode": "one"
+  },
+  "SELECT * FROM enrollments WHERE user_id = ? AND course_id = ?": {
+    "operation": "q_04a54aea0f8650f8",
+    "mode": "one"
+  },
+  "SELECT * FROM courses ORDER BY id": {
+    "operation": "q_7c2ae2ae3843d0db",
+    "mode": "all"
+  },
+  "SELECT * FROM enrollments WHERE user_id = ?": {
+    "operation": "q_48f6def2491d5fed",
+    "mode": "all"
+  },
+  "SELECT q.id,q.course_id,q.owner,q.title,q.deadline,c.category,c.title AS course,a.score,a.total FROM questionnaires q JOIN courses c ON c.id=q.course_id LEFT JOIN attempts a ON a.quiz_id=q.id AND a.user_id=? ORDER BY q.deadline": {
+    "operation": "q_83075f8ca52b4a8f",
+    "mode": "all"
+  },
+  "SELECT * FROM announcements ORDER BY created DESC,id DESC": {
+    "operation": "q_845ff00e2c315790",
+    "mode": "all"
+  },
+  "SELECT r.*,u.name AS trainer,c.title AS course FROM resources r LEFT JOIN users u ON r.owner=u.id LEFT JOIN courses c ON c.id=r.course_id ORDER BY r.created DESC": {
+    "operation": "q_52e52bb770bf981b",
+    "mode": "all"
+  },
+  "SELECT u.name,c.title,e.completed,e.progress,c.lessons FROM enrollments e JOIN users u ON u.id=e.user_id JOIN courses c ON c.id=e.course_id WHERE (? IS NULL OR c.owner=?) ORDER BY e.enrolled DESC": {
+    "operation": "q_93c797c394ebd25b",
+    "mode": "all"
+  },
+  "SELECT u.name,q.title,a.score,a.total,a.submitted FROM attempts a JOIN users u ON u.id=a.user_id JOIN questionnaires q ON q.id=a.quiz_id WHERE (? IS NULL OR q.owner=?) ORDER BY a.submitted DESC": {
+    "operation": "q_5faa54d29aedf81d",
+    "mode": "all"
+  },
+  "SELECT c.title,f.rating,f.comment,f.created FROM feedback f JOIN courses c ON c.id=f.course_id WHERE (? IS NULL OR c.owner=?) ORDER BY f.created DESC": {
+    "operation": "q_3360032f16c30f77",
+    "mode": "all"
+  },
+  "SELECT id,name,email,role,status,profile,created FROM users ORDER BY id": {
+    "operation": "q_61842da503719a7b",
+    "mode": "all"
+  },
+  "SELECT * FROM resources WHERE id=?": {
+    "operation": "q_c1c1bbc7859a25f9",
+    "mode": "one"
+  },
+  "SELECT * FROM questionnaires WHERE id=?": {
+    "operation": "q_6bbc1157218aa52e",
+    "mode": "one"
+  },
+  "SELECT quiz_id FROM attempts WHERE quiz_id=? AND user_id=?": {
+    "operation": "q_e3905735ec4282e3",
+    "mode": "one"
+  },
+  "INSERT OR IGNORE INTO attempts(quiz_id,user_id,score,total) VALUES (?,?,?,?)": {
+    "operation": "q_da05911801bd7008",
+    "mode": "run"
+  },
+  "INSERT INTO resources(id,owner,course_id,title,kind,filename,mime,size) VALUES (?,?,?,?,?,?,?,?)": {
+    "operation": "q_85f92fb003dbf8f8",
+    "mode": "run"
+  },
+  "UPDATE users SET name=?,profile=? WHERE id=?": {
+    "operation": "q_0251139905b544a5",
+    "mode": "run"
+  },
+  "UPDATE courses SET trainer=? WHERE owner=?": {
+    "operation": "q_fbe0836ead9d86c5",
+    "mode": "run"
+  },
+  "INSERT OR IGNORE INTO enrollments(user_id,course_id) VALUES (?,?)": {
+    "operation": "q_87667a61ee38f108",
+    "mode": "run"
+  },
+  "UPDATE enrollments SET progress=CASE WHEN EXISTS(SELECT 1 FROM json_each(progress) WHERE value=?) THEN progress ELSE json_insert(progress,'$[#]',?) END, completed=CASE WHEN completed IS NOT NULL THEN completed WHEN json_array_length(progress)+(NOT EXISTS(SELECT 1 FROM json_each(progress) WHERE value=?)) >= ? THEN CURRENT_TIMESTAMP ELSE NULL END WHERE user_id=? AND course_id=?": {
+    "operation": "q_467d3950b1d6d356",
+    "mode": "run"
+  },
+  "INSERT INTO feedback(user_id,course_id,rating,comment) VALUES (?,?,?,?) ON CONFLICT(user_id,course_id) DO UPDATE SET rating=excluded.rating,comment=excluded.comment,created=CURRENT_TIMESTAMP": {
+    "operation": "q_8d881d39586157e7",
+    "mode": "run"
+  },
+  "INSERT INTO courses(title,category,trainer,owner,theme,duration,description,lessons) VALUES (?,?,?,?,?,?,?,?)": {
+    "operation": "q_dbfd0d0371601575",
+    "mode": "run"
+  },
+  "INSERT INTO questionnaires(course_id,owner,title,deadline,questions) VALUES (?,?,?,?,?)": {
+    "operation": "q_e00d9de8444c09bd",
+    "mode": "run"
+  },
+  "INSERT INTO announcements(kind,title,body) VALUES (?,?,?)": {
+    "operation": "q_2aa74833db58f321",
+    "mode": "run"
+  },
+  "SELECT id,email FROM users WHERE id=?": {
+    "operation": "q_15453b313c089ca1",
+    "mode": "one"
+  },
+  "UPDATE users SET role=?,status=? WHERE id=?": {
+    "operation": "q_45d47a03537b653f",
+    "mode": "run"
+  },
+  "DELETE FROM sessions WHERE user_id=?": {
+    "operation": "q_bec0175d96a7870b",
+    "mode": "run"
+  }
+}
