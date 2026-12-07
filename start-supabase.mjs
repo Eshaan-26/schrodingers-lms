@@ -3,8 +3,18 @@ import { createInterface } from 'node:readline/promises';
 import { readFile } from 'node:fs/promises';
 import { supabaseWorkspace } from './supabase-workspace.mjs';
 
-const project = 'https://ehhikjlcaoifosniymot.supabase.co';
-const publishableKey = 'sb_publishable_5v6qE4iDhdpHjr2Z_167Ag_OWzkt4lB';
+try {
+  process.loadEnvFile('.env.local');
+} catch (error) {
+  if (error.code !== 'ENOENT') throw error;
+}
+
+const project = process.env.CAPACITY_SUPABASE_URL || 'https://ehhikjlcaoifosniymot.supabase.co';
+const publishableKey = process.env.CAPACITY_SUPABASE_PUBLISHABLE_KEY?.trim();
+if (!publishableKey?.startsWith('sb_publishable_')) {
+  console.error('Set CAPACITY_SUPABASE_PUBLISHABLE_KEY in .env.local before starting the preview.');
+  process.exit(1);
+}
 const secret = randomBytes(32).toString('hex');
 const hash = createHash('sha256').update(secret).digest('hex');
 const terminal = createInterface({ input: process.stdin, output: process.stdout });

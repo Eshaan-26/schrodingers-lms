@@ -5,9 +5,10 @@ Capacity Connect is a role-based learning portal for the P15 Smart Education cha
 ## Open the Supabase-backed preview
 
 1. Install Node.js 24 if needed, extract the project ZIP, and open PowerShell in the extracted `capacity-connect` folder.
-2. Run `node start-supabase.mjs`. The terminal prints a short SQL statement and waits.
-3. Open the Capacity Connect project in Supabase. Choose **SQL Editor**, open a new query, paste the statement, and click **Run**. This pairs your running preview with the project using a separate local key.
-4. Return to PowerShell and press Enter. Open [http://127.0.0.1:4173](http://127.0.0.1:4173). Keep PowerShell open while you test.
+2. Create a file named `.env.local` in the project folder. Add `CAPACITY_SUPABASE_PUBLISHABLE_KEY=YOUR_PUBLISHABLE_KEY`, using the publishable key from **Supabase → Settings → API Keys**. The file is ignored by Git. You can also add `CAPACITY_SUPABASE_URL` if using a different project.
+3. Run `node start-supabase.mjs`. The terminal prints a short SQL statement and waits.
+4. Open the Capacity Connect project in Supabase. Choose **SQL Editor**, open a new query, paste the statement, and click **Run**. This pairs your running preview with the project using a separate local key.
+5. Return to PowerShell and press Enter. Open [http://127.0.0.1:4173](http://127.0.0.1:4173). Keep PowerShell open while you test.
 
 The supplied Admin, Trainer, and Trainee test accounts are already approved. Anyone can request Trainee or Trainer access from **Create an account**. An admin approves the request before sign-in. Choose the account's assigned role on the sign-in screen. The server checks that role and scopes each account's data.
 
