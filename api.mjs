@@ -25,7 +25,7 @@ const roles = ['Trainee', 'Trainer', 'Admin'];
 const kinds = ['Announcement', 'Notification', 'Achievement', 'New content'];
 const fileTypes = new Set(['application/pdf', 'text/plain', 'video/mp4', 'video/webm',
   'application/vnd.ms-powerpoint', 'application/vnd.openxmlformats-officedocument.presentationml.presentation']);
-const publicUser = user => user && ({ id: user.id, name: user.name, email: user.email, role: user.role, status: user.status, profile: JSON.parse(user.profile) });
+const publicUser = user => user && ({ id: user.id, name: user.name, email: user.email, role: user.role, status: user.status, ...(user.google_subject && { googleConnected: true }), profile: JSON.parse(user.profile) });
 const cookieName = 'capacity_session';
 const week = 7 * 24 * 60 * 60;
 
@@ -60,7 +60,7 @@ export async function initialize(db, options) {
 }
 
 export async function handle(request, options) {
-  const { db, demo, files } = options;
+  const { db, demo, files, google } = options;
   const url = new URL(request.url);
   const path = url.pathname;
   const method = request.method;
@@ -88,14 +88,60 @@ export async function handle(request, options) {
     if (!['GET', 'POST'].includes(method)) fail(405, 'Method unavailable.');
     if (post && request.headers.get('origin') !== url.origin) fail(403, 'The request must come from Capacity Connect.');
     let user = sessionCookie && await db.one('SELECT u.* FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token = ? AND s.expiry > ?', await digest(sessionCookie), Date.now());
-    const startSession = async account => {
+    const startSession = async (account, fromGoogle = false) => {
       if (sessionCookie) await db.run('DELETE FROM sessions WHERE token = ?', await digest(sessionCookie));
       await db.run('DELETE FROM sessions WHERE expiry <= ?', Date.now());
       const token = random();
       await db.run('INSERT INTO sessions VALUES (?,?,?)', await digest(token), account.id, Date.now() + week * 1000);
-      return json({ user: publicUser(account), demo }, 200, { 'Set-Cookie': cookie(token, week) });
+      if (fromGoogle) {
+        const headers = new Headers({ Location: '/#overview', 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer' });
+        headers.append('Set-Cookie', cookie(token, week));
+        headers.append('Set-Cookie', google.clearCookie);
+        return new Response(null, { status: 303, headers });
+      }
+      return json({ user: publicUser(account), demo, ...(google?.origin === url.origin && await google.available() && { google: true }) }, 200, { 'Set-Cookie': cookie(token, week) });
     };
-    if (path === '/api/session' && !post) return json({ user: publicUser(user) || null, demo });
+    const googleEnabled = google?.origin === url.origin;
+    if (path === '/api/session' && !post) return json({ user: publicUser(user) || null, demo, ...(googleEnabled && await google.available() && { google: true }) });
+    if (path === '/api/auth/google' || path === '/api/auth/google/callback') {
+      if (!googleEnabled) fail(404, 'Google sign-in is not available.');
+      const redirect = (location, setCookie = google.clearCookie) => new Response(null, { status: 303,
+        headers: { Location: location, 'Set-Cookie': setCookie, 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer' } });
+      if (path === '/api/auth/google' && post) {
+        const form = new URLSearchParams(await new Response(boundedBody(512)).text());
+        const mode = form.get('mode');
+        if (!['login', 'link'].includes(mode)) fail(400, 'Choose a Google sign-in action.');
+        if (mode === 'link' && user?.status !== 'Approved') fail(401, 'Sign in before connecting Google.');
+        if (!await google.available()) return redirect('/?google=failed');
+        const auth = await google.begin(mode, sessionCookie);
+        return redirect(auth.location, auth.cookie);
+      }
+      if (path !== '/api/auth/google/callback' || post) fail(405, 'Method unavailable.');
+      try {
+        const identity = await google.complete(request, sessionCookie);
+        if (!identity) return redirect('/?google=failed');
+        const { subject, email, mode, name } = identity;
+        const linked = await db.one('SELECT * FROM users WHERE google_subject=?', subject);
+        if (mode === 'link') {
+          if (user?.status !== 'Approved' || user.email !== email || (linked && linked.id !== user.id)) {
+            return redirect('/?google=mismatch#profile');
+          }
+          const updated = await db.run("UPDATE users SET google_subject=? WHERE id=? AND email=? AND status='Approved' AND (google_subject IS NULL OR google_subject=?)", subject, user.id, email, subject);
+          return redirect(updated.changes ? '/?google=linked#profile' : '/?google=mismatch#profile');
+        }
+        if (linked) {
+          if (linked.email !== email) return redirect('/?google=failed');
+          return linked.status === 'Approved' ? await startSession(linked, true) : redirect('/?google=pending');
+        }
+        if (await db.one('SELECT id FROM users WHERE email = ?', email)) return redirect('/?google=link_required');
+        await db.run("INSERT INTO users(name,email,role,google_subject) VALUES (?,?,'Trainee',?) ON CONFLICT DO NOTHING", name, email, subject);
+        const created = await db.one('SELECT * FROM users WHERE google_subject=?', subject);
+        return redirect(created?.email === email ? '/?google=pending' : '/?google=link_required');
+      } catch (error) {
+        console.error('Google sign-in failed:', error.name, error.code || '');
+        return redirect('/?google=failed');
+      }
+    }
     if (path === '/api/demo' && post && demo) {
       const body = await read();
       const person = demoPeople.find(p => p[2] === body.role && p[4] !== 'Pending');

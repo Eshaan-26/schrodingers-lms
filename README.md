@@ -29,6 +29,14 @@ Both Supabase migrations in `supabase/migrations/` are already applied to the co
 
 The database stores profiles, sessions, courses, assessments, resource metadata, and file contents. Application tables are in a private schema. The server calls a fixed allowlist of database operations through a secret-protected function. `supabase/queries.json` maps each server query to a fixed operation in the migrations. When changing these queries, keep the mapping and the database function in sync with an additional migration.
 
+## Google sign-in
+
+1. In Google Auth Platform, create an OAuth client of type **Web application**. Add the callback URL shown by your Supabase Google provider under Google's **Authorized redirect URIs** (for this project, `https://ehhikjlcaoifosniymot.supabase.co/auth/v1/callback`).
+2. In Supabase **Authentication → URL Configuration**, add `https://schrodingers-lms.vercel.app/api/auth/google/callback` to **Redirect URLs**.
+3. In Supabase **Authentication → Sign In / Providers**, enable Google and save the Google client ID and client secret there.
+4. Set `CAPACITY_GOOGLE_ORIGIN=https://schrodingers-lms.vercel.app` in Vercel's Production environment. The button appears on that origin when Supabase reports Google sign-in is enabled. Existing users can connect a Google account with the same verified email from **My profile**. A first Google sign-in with a new email creates a pending Student account.
+
+
 ## Offline development
 
 Use `node server.mjs --demo` for an isolated local SQLite demo. To use SQLite with real local accounts, set `CAPACITY_ADMIN_EMAIL` and `CAPACITY_ADMIN_PASSWORD` and run `node server.mjs --live`. Its database and uploads use `data/live` unless you set `CAPACITY_DATA`.

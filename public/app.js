@@ -179,7 +179,7 @@ function profile() {
   const { user } = state.data;
   return head('My profile','Keep your qualifications, experience and skills up to date.') + `<div class="panel"><form class="form" data-form="profile">
     <div class="form-grid">${field('Full name','name','required maxlength="80" autocomplete="name"',user.name)}${field('Email','email','disabled',user.email)}${profileFields.map(([label,key]) => area(label,key,user.profile[key],'maxlength="1200"')).join('')}</div>
-    <p class="form-error" role="alert"></p><div class="form-actions"><button class="btn" type="submit">Save profile</button></div></form></div>`;
+    <p class="form-error" role="alert"></p><div class="form-actions"><button class="btn" type="submit">Save profile</button></div></form></div>${state.session?.google ? '<section class="panel" aria-label="Google sign-in">' + (user.googleConnected ? '<p>Google sign-in is connected.</p>' : googleForm('link', 'Connect Google account')) + '</section>' : ''}`;
 }
 function certificates() {
   const completed = state.data.courses.filter(c => c.completed);
@@ -246,6 +246,17 @@ function renderWorkspace(focus) {
   document.title = label + ' | Schrödinger’s LMS';
   if (focus) document.querySelector('#main').focus();
 }
+const googleMessages = Object.freeze(Object.assign(Object.create(null), {
+  linked: 'Google sign-in is connected.',
+  link_required: 'Sign in with your password, then connect Google from My profile.',
+  pending: 'Your account request is awaiting admin approval.',
+  mismatch: 'Choose the Google account that uses your workspace email address.',
+  failed: 'Google sign-in could not be completed. Try again.'
+}));
+const googleForm = (mode, label) => `<form method="post" action="/api/auth/google">
+  <input type="hidden" name="mode" value="${mode}">
+  <button class="btn outline" type="submit">${label}</button>
+</form>`;
 function renderAuth() {
   const isSignup = state.auth === 'signup', demo = state.session?.demo;
   root.innerHTML = `<div class="auth"><div class="auth-art">${brand()}<h1>Build skills that make a difference.</h1><p>Organizational training, assessments and resources in one workspace.</p>${art()}</div><main class="auth-main" id="main"><div class="auth-form">
@@ -255,6 +266,7 @@ function renderAuth() {
       ${field('Password','password',isSignup ? 'type="password" required minlength="12" maxlength="128" autocomplete="new-password"' : 'type="password" required maxlength="128" autocomplete="current-password"')}
       ${select(isSignup ? 'Requested role' : 'Sign in as','role','<option value="">Choose your role</option>' + roleOptions(isSignup ? ['Trainee','Trainer'] : ['Trainee','Trainer','Admin']),'required')}${isSignup ? '<p class="form-help">Use at least 12 characters. An admin approves new accounts before you can sign in.</p>' : ''}
       <p class="form-error" role="alert"></p><button class="btn" type="submit">${isSignup ? 'Request access' : 'Sign in'}</button></form>
+${state.session?.google ? '<div class="google-login">' + googleForm('login', 'Continue with Google') + '</div>' : ''}
       <p><button class="link" data-action="toggle-auth">${isSignup ? 'Back to sign in' : 'Create an account'}</button></p>
     ${demo ? '<p><button class="btn outline" data-action="enter-demo">Open student demo</button></p>' : ''}</div></main></div>`;
 }
@@ -503,11 +515,18 @@ window.addEventListener('hashchange',() => { if (state.data && location.hash !==
 async function start() {
   try {
     state.session = await api('session');
+    const locationUrl = new URL(location.href);
+    const result = locationUrl.searchParams.get('google');
+    if (result) {
+      locationUrl.searchParams.delete('google');
+      history.replaceState(null, '', locationUrl);
+    }
     if (state.session.user && state.session.user.status === 'Approved') {
       await refresh();
       renderWorkspace(false);
     } else if (state.session.demo && !sessionStorage.getItem('capacity-signed-out')) await switchRole('Trainee');
     else renderAuth();
+    if (result && googleMessages[result]) toast(googleMessages[result]);
   } catch (error) {
     root.innerHTML = `<main id="main" class="main">${head('Workspace unavailable',error.message)}<a class="btn outline" href="/">Reload</a></main>`;
   }
