@@ -263,5 +263,3 @@ dialog::backdrop { background:#28251e80; }
   dialog[open], dialog .dialog-inner { position:static; margin:0; width:100%; max-width:none; max-height:none; border:0; box-shadow:none; }
   dialog::backdrop { background:white; }
 }
-.google-login { margin-top: 1rem; }
-.google-login .btn { width: 100%; }

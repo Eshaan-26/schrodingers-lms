@@ -186,17 +186,5 @@
   "DELETE FROM sessions WHERE user_id=?": {
     "operation": "q_bec0175d96a7870b",
     "mode": "run"
-  },
-  "SELECT * FROM users WHERE google_subject=?": {
-    "operation": "google_find",
-    "mode": "one"
-  },
-  "UPDATE users SET google_subject=? WHERE id=? AND email=? AND status='Approved' AND (google_subject IS NULL OR google_subject=?)": {
-    "operation": "google_link",
-    "mode": "run"
-  },
-  "INSERT INTO users(name,email,role,google_subject) VALUES (?,?,'Trainee',?) ON CONFLICT DO NOTHING": {
-    "operation": "google_register",
-    "mode": "run"
   }
 }

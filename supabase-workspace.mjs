@@ -1,5 +1,3 @@
-import { googleAuth } from './google-auth.mjs';
-
 const workspaceEncoder = new TextEncoder();
 const workspaceHex = bytes => Array.from(new Uint8Array(bytes), byte => byte.toString(16).padStart(2, '0')).join('');
 const passwordProof = async password => workspaceHex(await crypto.subtle.digest('SHA-256', workspaceEncoder.encode('capacity-password-v1:' + password)));
@@ -67,7 +65,6 @@ export function supabaseWorkspace(env, queries) {
   };
   return {
     db, files, demo: false,
-    google: googleAuth({ projectUrl, key, secret, origin: env.CAPACITY_GOOGLE_ORIGIN }),
     hashPassword: async password => rpc('password_hash', [await passwordProof(password)]),
     verifyPassword: async (password, stored) => rpc('password_verify', [await passwordProof(password), stored || null])
   };

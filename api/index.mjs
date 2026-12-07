@@ -23,11 +23,8 @@ export default async function serve(req, res) {
     console.error(error);
     response = json({ error: 'The Supabase workspace is unavailable.' }, 503);
   }
-  const headers = Object.fromEntries(response.headers);
-  const cookies = response.headers.getSetCookie();
-  if (cookies.length) headers['set-cookie'] = cookies;
   res.writeHead(response.status, {
-    ...headers,
+    ...Object.fromEntries(response.headers),
     'X-Content-Type-Options': 'nosniff'
   });
   if (response.body) Readable.fromWeb(response.body).on('error', () => res.destroy()).pipe(res);

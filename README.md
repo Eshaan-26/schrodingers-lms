@@ -25,17 +25,9 @@ Configure these environment settings on the server:
 
 Run `node server.mjs` on Node hosting. For the existing Sites project, run `node build-site.mjs` to build the Worker. Publish the updated build before changing Site access from owner-only to public. The new build enforces Capacity Connect sign-in on application data.
 
-Both Supabase migrations in `supabase/migrations/` are already applied to the configured project. On a fresh project, apply them in order and insert a `capacity_private.workspace_configuration` row containing the SHA-256 hash of your server key before starting the app. The existing test accounts use this app's login, with bcrypt password hashes in the private schema. They are app accounts rather than Supabase Dashboard accounts.
+The Supabase migrations in `supabase/migrations/` are already applied to the configured project. On a fresh project, apply them in order and insert a `capacity_private.workspace_configuration` row containing the SHA-256 hash of your server key before starting the app. The existing test accounts use this app's login, with bcrypt password hashes in the private schema. They are app accounts rather than Supabase Dashboard accounts.
 
 The database stores profiles, sessions, courses, assessments, resource metadata, and file contents. Application tables are in a private schema. The server calls a fixed allowlist of database operations through a secret-protected function. `supabase/queries.json` maps each server query to a fixed operation in the migrations. When changing these queries, keep the mapping and the database function in sync with an additional migration.
-
-## Google sign-in
-
-1. In Google Auth Platform, create an OAuth client of type **Web application**. Add the callback URL shown by your Supabase Google provider under Google's **Authorized redirect URIs** (for this project, `https://ehhikjlcaoifosniymot.supabase.co/auth/v1/callback`).
-2. In Supabase **Authentication → URL Configuration**, add `https://schrodingers-lms.vercel.app/api/auth/google/callback` to **Redirect URLs**.
-3. In Supabase **Authentication → Sign In / Providers**, enable Google and save the Google client ID and client secret there.
-4. Set `CAPACITY_GOOGLE_ORIGIN=https://schrodingers-lms.vercel.app` in Vercel's Production environment. The button appears on that origin when Supabase reports Google sign-in is enabled. Existing users can connect a Google account with the same verified email from **My profile**. A first Google sign-in with a new email creates a pending Student account.
-
 
 ## Offline development
 

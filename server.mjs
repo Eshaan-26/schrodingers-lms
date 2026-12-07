@@ -75,11 +75,8 @@ async function reply(req, res) {
     console.error(error);
     response = json({ error: 'The request could not be completed.' }, 500);
   }
-  const headers = Object.fromEntries(response.headers);
-  const cookies = response.headers.getSetCookie();
-  if (cookies.length) headers['set-cookie'] = cookies;
   res.writeHead(response.status, {
-    ...headers,
+    ...Object.fromEntries(response.headers),
     'Content-Security-Policy': policy,
     'X-Content-Type-Options': 'nosniff',
     'Referrer-Policy': 'same-origin'
