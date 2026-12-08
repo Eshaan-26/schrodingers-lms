@@ -13,6 +13,6 @@ const bundle = 'const siteAssets = ' + JSON.stringify(assets) + ';\n' + seed.rep
 await mkdir('dist/server', { recursive:true });
 await mkdir('dist/.openai', { recursive:true });
 await writeFile('dist/server/index.js',bundle);
-await copyFile('.openai/hosting.json','dist/.openai/hosting.json');
+await copyFile('deploy/sites-hosting.json','dist/.openai/hosting.json');
 
 console.log('Built Capacity Connect Worker');

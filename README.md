@@ -23,7 +23,7 @@ Configure these environment settings on the server:
 - `CAPACITY_SUPABASE_SECRET` is a 64-character lowercase hexadecimal server key. Store the raw key only in the hosting provider's secret settings. Its SHA-256 hash belongs in a named row in `capacity_private.workspace_host_keys`. For a new host, generate a fresh server key and register it using the SQL shape printed by the local preview command, with a distinct name.
 - For a Node server, set `CAPACITY_ORIGIN` to the final HTTPS URL and configure `CAPACITY_HOST` and `PORT` for the reverse proxy or host.
 
-Run `node server.mjs` on Node hosting. For the existing Sites project, run `node build-site.mjs` to build the Worker. Publish the updated build before changing Site access from owner-only to public. The new build enforces Capacity Connect sign-in on application data.
+Vercel serves the live app using `vercel.json`. Run `node server.mjs` on other Node hosts. For the original Sites preview, `node build-site.mjs` builds a Worker bundle and stages its hosting configuration from `deploy/sites-hosting.json`.
 
 The Supabase migrations in `supabase/migrations/` are already applied to the configured project. On a fresh project, apply them in order and insert a `capacity_private.workspace_configuration` row containing the SHA-256 hash of your server key before starting the app. The existing test accounts use this app's login, with bcrypt password hashes in the private schema. They are app accounts rather than Supabase Dashboard accounts.
 
