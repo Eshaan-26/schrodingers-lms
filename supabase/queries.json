@@ -1,4 +1,32 @@
 {
+  "INSERT INTO courses(title,category,trainer,owner,theme,duration,description,lessons,certificate_mode) VALUES (?,?,?,?,?,?,?,?,?)": {
+    "mode": "run",
+    "operation": "course_create_with_certificate"
+  },
+  "UPDATE courses SET certificate_mode=? WHERE id=? AND owner=?": {
+    "mode": "run",
+    "operation": "certificate_policy"
+  },
+  "SELECT course_id,reference,recipient,course_title,issuer,completed,issued,share_token FROM course_certificates WHERE user_id=?": {
+    "mode": "all",
+    "operation": "certificate_student_list"
+  },
+  "SELECT e.user_id,e.course_id,u.name,c.title,e.completed,d.issued FROM enrollments e JOIN courses c ON c.id=e.course_id JOIN users u ON u.id=e.user_id LEFT JOIN course_certificates d ON d.user_id=e.user_id AND d.course_id=e.course_id WHERE e.completed IS NOT NULL AND (? IS NULL OR c.owner=?) ORDER BY e.completed DESC": {
+    "mode": "all",
+    "operation": "certificate_review_list"
+  },
+  "INSERT INTO course_certificates(user_id,course_id,recipient,course_title,issuer,completed,approved_by) SELECT e.user_id,e.course_id,u.name,c.title,c.trainer,e.completed,c.owner FROM enrollments e JOIN courses c ON c.id=e.course_id JOIN users u ON u.id=e.user_id WHERE e.user_id=? AND e.course_id=? AND c.owner=? AND e.completed IS NOT NULL ON CONFLICT(user_id,course_id) DO NOTHING": {
+    "mode": "run",
+    "operation": "certificate_approve"
+  },
+  "UPDATE course_certificates SET share_token=CASE WHEN ? IS NULL THEN NULL ELSE coalesce(share_token,?) END WHERE user_id=? AND course_id=?": {
+    "mode": "run",
+    "operation": "certificate_share"
+  },
+  "SELECT reference,recipient,course_title,issuer,completed,issued FROM course_certificates WHERE share_token=?": {
+    "mode": "one",
+    "operation": "certificate_verify"
+  },
   "INSERT OR IGNORE INTO users(name,email,role,status,profile) VALUES(?,?,?,?,?)": {
     "operation": "q_5be529cbf32a71cc",
     "mode": "run"
@@ -7,7 +35,7 @@
     "operation": "q_8cf010940c5d3c79",
     "mode": "one"
   },
-  "INSERT OR IGNORE INTO courses VALUES (?,?,?,?,?,?,?,?,?)": {
+  "INSERT OR IGNORE INTO courses(id,title,category,trainer,owner,theme,duration,description,lessons) VALUES (?,?,?,?,?,?,?,?,?)": {
     "operation": "q_1d2c33cc890f58ea",
     "mode": "run"
   },

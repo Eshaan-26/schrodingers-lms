@@ -23,6 +23,7 @@ const clean = (value, max = 200) => typeof value === 'string' ? value.trim().sli
 const profiles = ['qualifications', 'experience', 'interests', 'skills', 'certificates'];
 const roles = ['Trainee', 'Trainer', 'Admin'];
 const kinds = ['Announcement', 'Notification', 'Achievement', 'New content'];
+const certificateModes = ['automatic', 'review'];
 const fileTypes = new Set(['application/pdf', 'text/plain', 'video/mp4', 'video/webm',
   'application/vnd.ms-powerpoint', 'application/vnd.openxmlformats-officedocument.presentationml.presentation']);
 const publicUser = user => user && ({ id: user.id, name: user.name, email: user.email, role: user.role, status: user.status, profile: JSON.parse(user.profile) });
@@ -36,7 +37,7 @@ export async function initialize(db, options) {
     }
     for (const course of courses) {
       const owner = await db.one('SELECT id FROM users WHERE name = ?', course.trainer);
-      await db.run('INSERT OR IGNORE INTO courses VALUES (?,?,?,?,?,?,?,?,?)', course.id, course.title, course.category, course.trainer, owner.id, course.theme, course.duration, course.description, JSON.stringify(course.lessons));
+      await db.run('INSERT OR IGNORE INTO courses(id,title,category,trainer,owner,theme,duration,description,lessons) VALUES (?,?,?,?,?,?,?,?,?)', course.id, course.title, course.category, course.trainer, owner.id, course.theme, course.duration, course.description, JSON.stringify(course.lessons));
     }
     for (const [index, quiz] of questionnaires.entries()) {
       await db.run('INSERT OR IGNORE INTO questionnaires VALUES (?,?,(SELECT owner FROM courses WHERE id = ?),?,?,?)', index + 1, quiz.course, quiz.course, quiz.title, quiz.deadline, JSON.stringify(quiz.questions));
@@ -87,6 +88,13 @@ export async function handle(request, options) {
   try {
     if (!['GET', 'POST'].includes(method)) fail(405, 'Method unavailable.');
     if (post && request.headers.get('origin') !== url.origin) fail(403, 'The request must come from Capacity Connect.');
+    if (path === '/api/certificate/verify' && !post) {
+      const token = url.searchParams.get('token');
+      const certificate = /^[a-f0-9]{32}$/.test(token ?? '') && await db.one(
+        'SELECT reference,recipient,course_title,issuer,completed,issued FROM course_certificates WHERE share_token=?', token);
+      if (!certificate) fail(404, 'This certificate link is invalid or no longer shared.');
+      return json({ certificate });
+    }
     let user = sessionCookie && await db.one('SELECT u.* FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token = ? AND s.expiry > ?', await digest(sessionCookie), Date.now());
     const startSession = async account => {
       if (sessionCookie) await db.run('DELETE FROM sessions WHERE token = ?', await digest(sessionCookie));
@@ -159,12 +167,13 @@ export async function handle(request, options) {
     };
 
     if (path === '/api/workspace' && !post) {
-      const [allCourses, enrolled, quizzes, announcements, resources] = await Promise.all([
+      const [allCourses, enrolled, quizzes, announcements, resources, certificates] = await Promise.all([
         db.all('SELECT * FROM courses ORDER BY id'),
         db.all('SELECT * FROM enrollments WHERE user_id = ?', user.id),
         db.all('SELECT q.id,q.course_id,q.owner,q.title,q.deadline,c.category,c.title AS course,a.score,a.total FROM questionnaires q JOIN courses c ON c.id=q.course_id LEFT JOIN attempts a ON a.quiz_id=q.id AND a.user_id=? ORDER BY q.deadline', user.id),
         db.all('SELECT * FROM announcements ORDER BY created DESC,id DESC'),
-        db.all('SELECT r.*,u.name AS trainer,c.title AS course FROM resources r LEFT JOIN users u ON r.owner=u.id LEFT JOIN courses c ON c.id=r.course_id ORDER BY r.created DESC')
+        db.all('SELECT r.*,u.name AS trainer,c.title AS course FROM resources r LEFT JOIN users u ON r.owner=u.id LEFT JOIN courses c ON c.id=r.course_id ORDER BY r.created DESC'),
+        user.role === 'Trainee' ? db.all('SELECT course_id,reference,recipient,course_title,issuer,completed,issued,share_token FROM course_certificates WHERE user_id=?', user.id) : []
       ]);
       const canSee = entry => user.role !== 'Trainer' || entry.owner === user.id;
       const result = {
@@ -172,17 +181,22 @@ export async function handle(request, options) {
           const record = enrolled.find(item => item.course_id === course.id);
           const lessons = JSON.parse(course.lessons);
           return { ...course, lessons: lessons.map(([title, content]) => [title, record || course.owner === user.id || user.role === 'Admin' ? content : null]),
-            progress: record ? JSON.parse(record.progress) : [], enrolled: !!record, completed: record?.completed || null };
+            progress: record ? JSON.parse(record.progress) : [], enrolled: !!record, completed: record?.completed || null,
+            certificate: certificates.find(item => item.course_id === course.id) ?? null };
         }), quizzes: quizzes.filter(canSee), announcements, resources: resources.filter(canSee)
       };
       if (user.role === 'Trainer' || user.role === 'Admin') {
         const owner = user.role === 'Trainer' ? user.id : null;
-        const [participation, scores, feedback] = await Promise.all([
+        const [participation, scores, feedback, certificateReviews] = await Promise.all([
           db.all('SELECT u.name,c.title,e.completed,e.progress,c.lessons FROM enrollments e JOIN users u ON u.id=e.user_id JOIN courses c ON c.id=e.course_id WHERE (? IS NULL OR c.owner=?) ORDER BY e.enrolled DESC', owner, owner),
           db.all('SELECT u.name,q.title,a.score,a.total,a.submitted FROM attempts a JOIN users u ON u.id=a.user_id JOIN questionnaires q ON q.id=a.quiz_id WHERE (? IS NULL OR q.owner=?) ORDER BY a.submitted DESC', owner, owner),
-          db.all('SELECT c.title,f.rating,f.comment,f.created FROM feedback f JOIN courses c ON c.id=f.course_id WHERE (? IS NULL OR c.owner=?) ORDER BY f.created DESC', owner, owner)
+          db.all('SELECT c.title,f.rating,f.comment,f.created FROM feedback f JOIN courses c ON c.id=f.course_id WHERE (? IS NULL OR c.owner=?) ORDER BY f.created DESC', owner, owner),
+          db.all(`SELECT e.user_id,e.course_id,u.name,c.title,e.completed,d.issued FROM enrollments e
+            JOIN courses c ON c.id=e.course_id JOIN users u ON u.id=e.user_id
+            LEFT JOIN course_certificates d ON d.user_id=e.user_id AND d.course_id=e.course_id
+            WHERE e.completed IS NOT NULL AND (? IS NULL OR c.owner=?) ORDER BY e.completed DESC`, owner, owner)
         ]);
-        Object.assign(result, { participation: participation.map(({ lessons, progress, ...row }) => ({ ...row, progress: JSON.parse(progress).length, lessonCount: JSON.parse(lessons).length })), scores, feedback });
+        Object.assign(result, { participation: participation.map(({ lessons, progress, ...row }) => ({ ...row, progress: JSON.parse(progress).length, lessonCount: JSON.parse(lessons).length })), scores, feedback, certificateReviews });
       }
       if (user.role === 'Admin') {
         const allUsers = await db.all('SELECT id,name,email,role,status,profile,created FROM users ORDER BY id');
@@ -277,7 +291,33 @@ export async function handle(request, options) {
       const title = clean(body.title), category = clean(body.category, 80), description = clean(body.description, 1200), duration = clean(body.duration, 30);
       const lessons = Array.isArray(body.lessons) ? body.lessons.slice(0, 20).map(lesson => [clean(lesson?.title), clean(lesson?.content, 8000)]) : [];
       if (!title || !category || !description || !duration || !lessons.length || lessons.some(lesson => !lesson[0] || !lesson[1])) fail(400, 'Complete the course details and at least one lesson.');
-      await db.run('INSERT INTO courses(title,category,trainer,owner,theme,duration,description,lessons) VALUES (?,?,?,?,?,?,?,?)', title, category, user.name, user.id, 'sage', duration, description, JSON.stringify(lessons));
+      const mode = body.certificateMode ?? 'automatic';
+      if (!certificateModes.includes(mode)) fail(400, 'Choose a certificate issuance policy.');
+      await db.run('INSERT INTO courses(title,category,trainer,owner,theme,duration,description,lessons,certificate_mode) VALUES (?,?,?,?,?,?,?,?,?)', title, category, user.name, user.id, 'sage', duration, description, JSON.stringify(lessons), mode);
+    } else if (path === '/api/certificate-policy') {
+      allow('Trainer');
+      const course = await findCourse(body.course, true);
+      if (!certificateModes.includes(body.mode)) fail(400, 'Choose a certificate issuance policy.');
+      await db.run('UPDATE courses SET certificate_mode=? WHERE id=? AND owner=?', body.mode, course.id, user.id);
+    } else if (path === '/api/certificate-approve') {
+      allow('Trainer');
+      const course = await findCourse(body.course, true);
+      const student = Number(body.student);
+      if (!Number.isSafeInteger(student) || student < 1) fail(400, 'Choose a student.');
+      const record = await db.one('SELECT * FROM enrollments WHERE user_id = ? AND course_id = ?', student, course.id);
+      if (!record?.completed) fail(409, 'This student has not completed the course.');
+      await db.run(`INSERT INTO course_certificates(user_id,course_id,recipient,course_title,issuer,completed,approved_by)
+        SELECT e.user_id,e.course_id,u.name,c.title,c.trainer,e.completed,c.owner
+        FROM enrollments e JOIN courses c ON c.id=e.course_id JOIN users u ON u.id=e.user_id
+        WHERE e.user_id=? AND e.course_id=? AND c.owner=? AND e.completed IS NOT NULL
+        ON CONFLICT(user_id,course_id) DO NOTHING`, student, course.id, user.id);
+    } else if (path === '/api/certificate-share') {
+      allow('Trainee');
+      const course = await findCourse(body.course);
+      if (typeof body.enabled !== 'boolean') fail(400, 'Choose whether to share the certificate.');
+      const saved = await db.run(`UPDATE course_certificates SET share_token=CASE WHEN ? IS NULL THEN NULL ELSE coalesce(share_token,?) END
+        WHERE user_id=? AND course_id=?`, body.enabled ? 'yes' : null, body.enabled ? random().slice(0, 32) : null, user.id, course.id);
+      if (!saved.changes) fail(404, 'An issued certificate is required.');
     } else if (path === '/api/questionnaire') {
       allow('Trainer');
       const course = await findCourse(body.course, true);

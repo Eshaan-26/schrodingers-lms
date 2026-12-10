@@ -14,6 +14,12 @@ The supplied Admin, Trainer, and Trainee test accounts are already approved. Any
 
 The student catalog and library start empty. Sign in as Main Trainer and use **Create course** to publish a course or **Trainer library → Upload resource** to add a file. Sign out and sign in as the student to see the published content. Student progress, assessment attempts, and certificates belong to that student account.
 
+## Course certificates
+
+Teachers choose automatic issuance or teacher approval when publishing a course. Open an existing course and select **Certificate settings** to change the policy for future completions. **Certificate reviews** shows which students are waiting for approval and which certificates have been issued.
+
+Students can open their credentials from **Certificates**, print them, or use the browser’s **Save as PDF** option. Certificates are private until the student enables a verification link. Anyone with the link can view the recipient, course, issuing teacher, and credential details. Disabling sharing invalidates the link.
+
 ## Run in a hosting environment
 
 Configure these environment settings on the server:

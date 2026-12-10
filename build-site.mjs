@@ -3,6 +3,7 @@ import { readFile, writeFile, mkdir, copyFile } from 'node:fs/promises';
 const assets = {};
 const files = [['/','index.html','text/html'],['/app.js','app.js','text/javascript'],['/styles.css','styles.css','text/css'],['/mark.svg','mark.svg','image/svg+xml']];
 for (const [path, file, type] of files) assets[path] = [await readFile('public/' + file, 'utf8'), type];
+assets['/seminar-room.jpg'] = [(await readFile('public/seminar-room.jpg')).toString('base64'), 'image/jpeg', 'base64'];
 const seed = await readFile('seed.mjs','utf8');
 const api = await readFile('api.mjs','utf8');
 const worker = await readFile('worker.mjs','utf8');

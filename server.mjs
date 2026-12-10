@@ -24,7 +24,23 @@ async function localWorkspace() {
   await mkdir(join(data, 'files'), { recursive: true });
   const store = new DatabaseSync(join(data, 'workspace.sqlite'));
   store.exec('PRAGMA foreign_keys = ON; PRAGMA journal_mode = WAL; PRAGMA busy_timeout = 5000;');
-  store.exec(await readFile(join(root, 'schema.sql'), 'utf8'));
+  const schema = await readFile(join(root, 'schema.sql'), 'utf8');
+  store.exec('BEGIN IMMEDIATE');
+  try {
+    const columns = store.prepare('PRAGMA table_info(courses)').all();
+    if (columns.length && !columns.some(column => column.name === 'certificate_mode')) {
+      store.exec("ALTER TABLE courses ADD COLUMN certificate_mode TEXT NOT NULL DEFAULT 'automatic' CHECK(certificate_mode IN ('automatic','review'))");
+      store.exec(schema);
+      store.exec(`INSERT INTO course_certificates(user_id,course_id,recipient,course_title,issuer,completed,issued)
+        SELECT e.user_id,e.course_id,u.name,c.title,c.trainer,e.completed,e.completed
+        FROM enrollments e JOIN users u ON u.id=e.user_id JOIN courses c ON c.id=e.course_id WHERE e.completed IS NOT NULL
+        ON CONFLICT(user_id,course_id) DO NOTHING`);
+    } else store.exec(schema);
+    store.exec('COMMIT');
+  } catch (error) {
+    store.exec('ROLLBACK');
+    throw error;
+  }
   const db = {
     async one(sql, ...args) { return store.prepare(sql).get(...args); },
     async all(sql, ...args) { return store.prepare(sql).all(...args); },
@@ -43,7 +59,7 @@ const options = useSupabase
   ? supabaseWorkspace(process.env, JSON.parse(await readFile(join(root, 'supabase', 'queries.json'), 'utf8')))
   : await localWorkspace();
 
-const types = { '/': ['index.html', 'text/html'], '/app.js': ['app.js', 'text/javascript'], '/styles.css': ['styles.css', 'text/css'], '/mark.svg': ['mark.svg', 'image/svg+xml'] };
+const types = { '/': ['index.html', 'text/html'], '/app.js': ['app.js', 'text/javascript'], '/styles.css': ['styles.css', 'text/css'], '/mark.svg': ['mark.svg', 'image/svg+xml'], '/seminar-room.jpg': ['seminar-room.jpg', 'image/jpeg'] };
 const assets = new Map(await Promise.all(Object.entries(types).map(async ([path, [file, type]]) => [path, [await readFile(join(root, 'public', file)), type]])));
 const policy = "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; media-src 'self' blob:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'; object-src 'none'";
 async function reply(req, res) {
@@ -69,7 +85,7 @@ async function reply(req, res) {
       }
     } else {
       const asset = assets.get(url.pathname);
-      response = asset ? new Response(req.method === 'HEAD' ? null : asset[0], { headers: { 'Content-Type': asset[1] + '; charset=utf-8', 'Cache-Control': 'no-cache' } }) : new Response('Page not found', { status: 404 });
+      response = asset ? new Response(req.method === 'HEAD' ? null : asset[0], { headers: { 'Content-Type': asset[1].startsWith('image/') ? asset[1] : asset[1] + '; charset=utf-8', 'Cache-Control': 'no-cache' } }) : new Response('Page not found', { status: 404 });
     }
   } catch (error) {
     console.error(error);

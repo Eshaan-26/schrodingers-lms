@@ -17,8 +17,9 @@ export default {
     }
     if (!Object.hasOwn(siteAssets, path)) return new Response('Page not found', { status: 404 });
     const asset = siteAssets[path];
-    return new Response(request.method === 'HEAD' ? null : asset[0], { headers: {
-      'Content-Type': asset[1] + '; charset=utf-8',
+    const body = request.method === 'HEAD' ? null : asset[2] === 'base64' ? Uint8Array.from(atob(asset[0]), char => char.charCodeAt(0)) : asset[0];
+    return new Response(body, { headers: {
+      'Content-Type': asset[2] ? asset[1] : asset[1] + '; charset=utf-8',
       'Content-Security-Policy': policy,
       'X-Content-Type-Options': 'nosniff',
       'Referrer-Policy': 'same-origin'
