@@ -5,6 +5,13 @@ CREATE TABLE IF NOT EXISTS users (
 );
 CREATE TABLE IF NOT EXISTS sessions (token TEXT PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id), expiry INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS login_limits (key TEXT PRIMARY KEY, count INTEGER NOT NULL, until INTEGER NOT NULL);
+CREATE INDEX IF NOT EXISTS login_limits_expiry ON login_limits(until);
+CREATE INDEX IF NOT EXISTS sessions_user ON sessions(user_id);
+CREATE TRIGGER IF NOT EXISTS revoke_password_sessions AFTER UPDATE OF password ON users
+WHEN OLD.password IS NOT NEW.password
+BEGIN
+  DELETE FROM sessions WHERE user_id=NEW.id;
+END;
 CREATE TABLE IF NOT EXISTS courses (
   id INTEGER PRIMARY KEY, title TEXT NOT NULL, category TEXT NOT NULL, trainer TEXT NOT NULL, owner INTEGER REFERENCES users(id),
   theme TEXT NOT NULL, duration TEXT NOT NULL, description TEXT NOT NULL, lessons TEXT NOT NULL,

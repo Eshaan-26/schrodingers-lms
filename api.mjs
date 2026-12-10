@@ -29,6 +29,7 @@ const fileTypes = new Set(['application/pdf', 'text/plain', 'video/mp4', 'video/
 const publicUser = user => user && ({ id: user.id, name: user.name, email: user.email, role: user.role, status: user.status, profile: JSON.parse(user.profile) });
 const cookieName = 'capacity_session';
 const week = 7 * 24 * 60 * 60;
+const authWindow = 15 * 60 * 1000;
 
 export async function initialize(db, options) {
   if (options.demo) {
@@ -95,12 +96,39 @@ export async function handle(request, options) {
       if (!certificate) fail(404, 'This certificate link is invalid or no longer shared.');
       return json({ certificate });
     }
-    let user = sessionCookie && await db.one('SELECT u.* FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token = ? AND s.expiry > ?', await digest(sessionCookie), Date.now());
-    const startSession = async account => {
+    const user = sessionCookie && await db.one('SELECT u.* FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token = ? AND s.expiry > ?', await digest(sessionCookie), Date.now());
+    const checkPassword = (password, stored) => options.verifyPassword
+      ? options.verifyPassword(password, stored)
+      : passwordHash(password, stored?.split(':')[0] || 'invalid-account').then(proof => sameHash(proof, stored || ''));
+    const consumeAuthBudget = async (operation, account) => {
+      const [clientKey, accountKey] = await Promise.all([digest(options.client || 'local'), digest(account)]);
+      const client = operation + ':client:' + clientKey;
+      const identity = operation + ':account:' + accountKey;
+      const pair = operation + ':pair:' + clientKey + ':' + accountKey;
+      const now = Date.now(), expires = now + authWindow;
+      await db.run('DELETE FROM login_limits WHERE until <= ?', now);
+      const counts = await db.all(`INSERT INTO login_limits(key,count,until) VALUES (?,1,?),(?,1,?),(?,1,?)
+        ON CONFLICT(key) DO UPDATE SET count=CASE WHEN login_limits.until <= ? THEN 1 ELSE min(login_limits.count+1,1000) END,
+        until=CASE WHEN login_limits.until <= ? THEN excluded.until ELSE login_limits.until END RETURNING key,count`,
+      client, expires, identity, expires, pair, expires, now, now);
+      const limits = { [client]: operation === 'login' ? 60 : 15, [identity]: operation === 'login' ? 30 : 12, [pair]: 8 };
+      if (counts.some(({key,count}) => count > limits[key])) fail(429, 'Too many attempts. Try again in 15 minutes.');
+      return async () => {
+        await db.run('DELETE FROM login_limits WHERE key=?', identity);
+        await db.run('DELETE FROM login_limits WHERE key=?', pair);
+      };
+    };
+    const startSession = async (account, demoLogin = false) => {
       if (sessionCookie) await db.run('DELETE FROM sessions WHERE token = ?', await digest(sessionCookie));
       await db.run('DELETE FROM sessions WHERE expiry <= ?', Date.now());
       const token = random();
-      await db.run('INSERT INTO sessions VALUES (?,?,?)', await digest(token), account.id, Date.now() + week * 1000);
+      const tokenHash = await digest(token), expiry = Date.now() + week * 1000;
+      if (demoLogin) await db.run('INSERT INTO sessions VALUES (?,?,?)', tokenHash, account.id, expiry);
+      else {
+        const saved = await db.run(`INSERT INTO sessions(token,user_id,expiry) SELECT ?,id,? FROM users
+          WHERE id=? AND password=? AND role=? AND status='Approved'`, tokenHash, expiry, account.id, account.password, account.role);
+        if (!saved.changes) fail(401, 'Your account changed. Sign in again.');
+      }
       return json({ user: publicUser(account), demo }, 200, { 'Set-Cookie': cookie(token, week) });
     };
     if (path === '/api/session' && !post) return json({ user: publicUser(user) || null, demo });
@@ -110,7 +138,7 @@ export async function handle(request, options) {
       if (!person) fail(400, 'Choose a demo role.');
       const account = await db.one('SELECT * FROM users WHERE email = ?', person[1]);
       if (!account || account.role !== person[2] || account.status !== 'Approved') fail(403, 'This demo account is unavailable.');
-      return startSession(account);
+      return startSession(account, true);
     }
     if (path === '/api/logout' && post) {
       if (sessionCookie) await db.run('DELETE FROM sessions WHERE token = ?', await digest(sessionCookie));
@@ -121,34 +149,20 @@ export async function handle(request, options) {
       const email = clean(body.email, 254).toLowerCase();
       const password = typeof body.password === 'string' ? body.password : '';
       if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || password.length > 128 || !password) fail(400, 'Enter a valid email and password.');
-      const rateKey = path + ':' + (options.client || 'local') + ':' + email;
-      const now = Date.now();
-      const limited = await db.one('SELECT count, until FROM login_limits WHERE key=?', rateKey);
-      if (limited && limited.until > now && limited.count >= 8) fail(429, 'Too many attempts. Try again in 15 minutes.');
-      await db.run('DELETE FROM login_limits WHERE until <= ?', now);
-      await db.run('INSERT INTO login_limits VALUES (?,1,?) ON CONFLICT(key) DO UPDATE SET count=count+1', rateKey, now + 900000);
+      const clearFailedAttempts = await consumeAuthBudget(path === '/api/signup' ? 'signup' : 'login', email);
       if (path === '/api/signup') {
         const name = clean(body.name, 80);
         if (!name || password.length < 12 || !roles.slice(0, 2).includes(body.role)) fail(400, 'Enter a name, choose a role, and use at least 12 password characters.');
-        if (await db.one('SELECT id FROM users WHERE email = ?', email)) fail(409, 'An account already exists for this email.');
-        try {
-          await db.run('INSERT INTO users(name,email,password,role) VALUES (?,?,?,?)', name, email, await (options.hashPassword || passwordHash)(password), body.role);
-        } catch (error) {
-          if (await db.one('SELECT id FROM users WHERE email = ?', email)) fail(409, 'An account already exists for this email.');
-          throw error;
-        }
-        await db.run('DELETE FROM login_limits WHERE key=?', rateKey);
+        await db.run('INSERT INTO users(name,email,password,role) VALUES (?,?,?,?) ON CONFLICT(email) DO NOTHING', name, email, await (options.hashPassword || passwordHash)(password), body.role);
         return json({ pending: true }, 201);
       }
       const account = await db.one('SELECT * FROM users WHERE email = ?', email);
-      const valid = options.verifyPassword
-        ? await options.verifyPassword(password, account?.password)
-        : sameHash(await passwordHash(password, account?.password?.split(':')[0] || 'invalid-account'), account?.password || '');
+      const valid = await checkPassword(password, account?.password);
       if (!account?.password || !valid || (body.role !== undefined && body.role !== account.role)) {
         fail(401, 'Email, password, or selected role is incorrect.');
       }
-      await db.run('DELETE FROM login_limits WHERE key=?', rateKey);
       if (account.status !== 'Approved') fail(403, 'Your account is awaiting approval or has been suspended.');
+      await clearFailedAttempts();
       return startSession(account);
     }
     if (!user) fail(401, 'Sign in to continue.');
@@ -258,7 +272,19 @@ export async function handle(request, options) {
       return json({ ok: true }, 201);
     }
     const body = await read();
-    if (path === '/api/profile') {
+    if (path === '/api/password') {
+      if (demo || !user.password) fail(403, 'Password changes are unavailable for this account.');
+      const { current, next, confirm } = body;
+      if (typeof current !== 'string' || !current || current.length > 128 || typeof next !== 'string' || next.length < 12 || next.length > 128 || next !== confirm || current === next) {
+        fail(400, 'Enter your current password and a matching new password of 12 to 128 characters.');
+      }
+      const clearFailedAttempts = await consumeAuthBudget('password', user.email);
+      if (!(await checkPassword(current, user.password))) fail(400, 'The current password is incorrect.');
+      const saved = await db.run("UPDATE users SET password=? WHERE id=? AND password=? AND status='Approved'", await (options.hashPassword || passwordHash)(next), user.id, user.password);
+      if (!saved.changes) fail(409, 'Your account changed. Sign in again.');
+      await clearFailedAttempts();
+      return json({ ok: true }, 200, { 'Set-Cookie': cookie('', 0) });
+    } else if (path === '/api/profile') {
       const name = clean(body.name, 80);
       if (!name) fail(400, 'Enter your name.');
       const profile = Object.fromEntries(profiles.map(key => [key, clean(body[key], 1200)]));

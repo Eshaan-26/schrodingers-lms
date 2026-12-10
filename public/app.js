@@ -179,7 +179,8 @@ function library() {
 const profileFields = [['Qualifications','qualifications'],['Work experience','experience'],['Interests','interests'],['Skills and subjects','skills'],['Professional certificates','certificates']];
 function profile() {
   const { user } = state.data;
-  return head('My profile','Keep your qualifications, experience and skills up to date.') + `<div class="panel"><form class="form" data-form="profile">
+  const security = state.session.demo ? '' : button('Change password','change-password','','outline');
+  return head('My profile','Keep your qualifications, experience and skills up to date.',security) + `<div class="panel"><form class="form" data-form="profile">
     <div class="form-grid">${field('Full name','name','required maxlength="80" autocomplete="name"',user.name)}${field('Email','email','disabled',user.email)}${profileFields.map(([label,key]) => area(label,key,user.profile[key],'maxlength="1200"')).join('')}</div>
     <p class="form-error" role="alert"></p><div class="form-actions"><button class="btn" type="submit">Save profile</button></div></form></div>`;
 }
@@ -413,7 +414,13 @@ async function onClick(event) {
       renderAuth();
       root.querySelector('.auth-form h1').focus();
     }
-    else if (action === 'enter-demo') await switchRole('Trainee');
+    else if (action === 'change-password') {
+      openDialog('Change password',feedbackForm('password',
+        field('Current password','current','type="password" required maxlength="128" autocomplete="current-password"') +
+        field('New password','next','type="password" required minlength="12" maxlength="128" autocomplete="new-password"') +
+        field('Confirm new password','confirm','type="password" required minlength="12" maxlength="128" autocomplete="new-password"') +
+        '<p class="form-help">Changing your password signs you out on all devices.</p>','Change password'));
+    } else if (action === 'enter-demo') await switchRole('Trainee');
     else if (action === 'logout') {
       await api('logout',{});
       if (state.session.demo) sessionStorage.setItem('capacity-signed-out','1');
@@ -528,7 +535,14 @@ async function onSubmit(event) {
     } else if (name === 'signup') {
       state.auth = 'login';
       renderAuth();
-      toast('Your account request is awaiting admin approval.');
+      toast('New account requests are sent to an admin for approval.');
+    } else if (name === 'password') {
+      modal.close();
+      state.data = null;
+      state.session.user = null;
+      state.auth = 'login';
+      renderAuth();
+      toast('Password changed. Sign in with your new password.');
     } else if (name === 'quiz') {
       await updateWorkspace();
       openDialog('Assessment submitted',`<p>You answered <strong>${result.score} of ${result.total}</strong> questions correctly.</p><div class="form-actions">${button('Done','close')}</div>`);

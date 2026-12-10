@@ -1,4 +1,20 @@
 {
+  "INSERT INTO login_limits(key,count,until) VALUES (?,1,?),(?,1,?),(?,1,?) ON CONFLICT(key) DO UPDATE SET count=CASE WHEN login_limits.until <= ? THEN 1 ELSE min(login_limits.count+1,1000) END, until=CASE WHEN login_limits.until <= ? THEN excluded.until ELSE login_limits.until END RETURNING key,count": {
+    "mode": "all",
+    "operation": "consume_auth_budget"
+  },
+  "INSERT INTO users(name,email,password,role) VALUES (?,?,?,?) ON CONFLICT(email) DO NOTHING": {
+    "mode": "run",
+    "operation": "signup_without_disclosure"
+  },
+  "INSERT INTO sessions(token,user_id,expiry) SELECT ?,id,? FROM users WHERE id=? AND password=? AND role=? AND status='Approved'": {
+    "mode": "run",
+    "operation": "session_for_current_password"
+  },
+  "UPDATE users SET password=? WHERE id=? AND password=? AND status='Approved'": {
+    "mode": "run",
+    "operation": "change_password"
+  },
   "INSERT INTO courses(title,category,trainer,owner,theme,duration,description,lessons,certificate_mode) VALUES (?,?,?,?,?,?,?,?,?)": {
     "mode": "run",
     "operation": "course_create_with_certificate"

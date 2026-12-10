@@ -9,10 +9,10 @@ try {
   if (error.code !== 'ENOENT') throw error;
 }
 
-const project = process.env.CAPACITY_SUPABASE_URL || 'https://ehhikjlcaoifosniymot.supabase.co';
+const project = process.env.CAPACITY_SUPABASE_URL?.trim();
 const publishableKey = process.env.CAPACITY_SUPABASE_PUBLISHABLE_KEY?.trim();
-if (!publishableKey?.startsWith('sb_publishable_')) {
-  console.error('Set CAPACITY_SUPABASE_PUBLISHABLE_KEY in .env.local before starting the preview.');
+if (!project || !publishableKey?.startsWith('sb_publishable_')) {
+  console.error('Set CAPACITY_SUPABASE_URL and CAPACITY_SUPABASE_PUBLISHABLE_KEY in .env.local before starting the preview.');
   process.exit(1);
 }
 const secret = randomBytes(32).toString('hex');
@@ -35,7 +35,7 @@ process.env.CAPACITY_HOST = '127.0.0.1';
 process.env.CAPACITY_ORIGIN = 'http://127.0.0.1:' + (process.env.PORT || '4173');
 const queries = JSON.parse(await readFile(new URL('./supabase/queries.json', import.meta.url), 'utf8'));
 try {
-  await supabaseWorkspace(process.env, queries).db.one('SELECT id FROM users WHERE email = ?', 'admin@capacityconnect.test');
+  await supabaseWorkspace(process.env, queries).db.one('SELECT id FROM users WHERE email = ?', 'healthcheck@example.invalid');
 } catch {
   console.error('Could not connect. Check that the SQL ran in the correct Supabase project, then rerun this command.');
   process.exit(1);

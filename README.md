@@ -5,12 +5,12 @@ Capacity Connect is a role-based learning portal for the P15 Smart Education cha
 ## Open the Supabase-backed preview
 
 1. Install Node.js 24 if needed, extract the project ZIP, and open PowerShell in the extracted `capacity-connect` folder.
-2. Create a file named `.env.local` in the project folder. Add `CAPACITY_SUPABASE_PUBLISHABLE_KEY=YOUR_PUBLISHABLE_KEY`, using the publishable key from **Supabase → Settings → API Keys**. The file is ignored by Git. You can also add `CAPACITY_SUPABASE_URL` if using a different project.
+2. Create `.env.local` in the project folder. Set `CAPACITY_SUPABASE_URL` to your Supabase project URL and `CAPACITY_SUPABASE_PUBLISHABLE_KEY` to that project's publishable key. Git ignores this file.
 3. Run `node start-supabase.mjs`. The terminal prints a short SQL statement and waits.
 4. Open the Capacity Connect project in Supabase. Choose **SQL Editor**, open a new query, paste the statement, and click **Run**. This pairs your running preview with the project using a separate local key.
 5. Return to PowerShell and press Enter. Open [http://127.0.0.1:4173](http://127.0.0.1:4173). Keep PowerShell open while you test.
 
-The supplied Admin, Trainer, and Trainee test accounts are already approved. Anyone can request Trainee or Trainer access from **Create an account**. An admin approves the request before sign-in. Choose the account's assigned role on the sign-in screen. The server checks that role and scopes each account's data.
+Anyone can request Student or Teacher access from **Create an account**. An admin approves the request before sign-in. Choose the account's assigned role on the sign-in screen. Signed-in users can change their password under **My profile → Change password**. A password change signs out all existing sessions for that account.
 
 The student catalog and library start empty. Sign in as Main Trainer and use **Create course** to publish a course or **Trainer library → Upload resource** to add a file. Sign out and sign in as the student to see the published content. Student progress, assessment attempts, and certificates belong to that student account.
 
@@ -31,7 +31,7 @@ Configure these environment settings on the server:
 
 Vercel serves the live app using `vercel.json`. Run `node server.mjs` on other Node hosts. For the original Sites preview, `node build-site.mjs` builds a Worker bundle and stages its hosting configuration from `deploy/sites-hosting.json`.
 
-The Supabase migrations in `supabase/migrations/` are already applied to the configured project. On a fresh project, apply them in order and insert a `capacity_private.workspace_configuration` row containing the SHA-256 hash of your server key before starting the app. The existing test accounts use this app's login, with bcrypt password hashes in the private schema. They are app accounts rather than Supabase Dashboard accounts.
+For a new Supabase project, apply the migrations in `supabase/migrations/` in order and insert a `capacity_private.workspace_configuration` row containing the SHA-256 hash of your server key before starting the app. The LMS stores bcrypt password hashes in the private schema and uses its own accounts.
 
 The database stores profiles, sessions, courses, assessments, resource metadata, and file contents. Application tables are in a private schema. The server calls a fixed allowlist of database operations through a secret-protected function. `supabase/queries.json` maps each server query to a fixed operation in the migrations. When changing these queries, keep the mapping and the database function in sync with an additional migration.
 
